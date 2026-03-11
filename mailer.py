@@ -1,6 +1,6 @@
 """
 mailer.py — SMTP 群发引擎
-支持：随机间隔、暂停/继续、失败重试、实时日志推送
+支持：随机间隔、暂停/继续、失败重试、实时日志推送、数据持久化
 """
 
 import smtplib
@@ -12,6 +12,7 @@ import csv
 import io
 import re
 import os
+import uuid
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from email.mime.base import MIMEBase
@@ -19,6 +20,7 @@ from email import encoders
 from datetime import datetime
 from email import policy
 from email.message import EmailMessage
+import database
 
 
 # ─── 全局任务状态 ──────────────────────────────────────────────
@@ -40,6 +42,8 @@ class TaskState:
         self.failed_list  = []          # list of dict {email, name, reason}
         self.lock         = threading.Lock()
         self.thread       = None
+        self.task_id      = str(uuid.uuid4())
+        self.subject      = ""
 
     def add_log(self, email, name, status, reason=""):
         entry = {
@@ -96,7 +100,19 @@ def build_message(cfg: dict, recipient_email: str, recipient_name: str):
     msg["To"]      = f"{recipient_name} <{recipient_email}>"
     msg["Subject"] = cfg["subject"]
 
-    body = cfg["body"].replace("%TO_NAME%", recipient_name)
+    # 变量替换 - 支持科研场景常用变量
+    body = cfg["body"]
+    body = body.replace("%TO_NAME%", recipient_name)
+    body = body.replace("%TO_EMAIL%", recipient_email)
+    body = body.replace("%SENDER_NAME%", cfg.get("sender_name", ""))
+    body = body.replace("%CURRENT_DATE%", datetime.now().strftime("%Y-%m-%d"))
+    body = body.replace("%CURRENT_TIME%", datetime.now().strftime("%H:%M:%S"))
+    
+    # 支持自定义变量（从配置中获取）
+    custom_vars = cfg.get("custom_vars", {})
+    for key, value in custom_vars.items():
+        body = body.replace(f"%{key}%", str(value))
+    
     if cfg.get("is_html"):
         msg.set_content(body, subtype="html", charset="utf-8")
     else:
@@ -196,6 +212,10 @@ def start_sending(cfg: dict, recipients: list[tuple[str, str]]):
         task.running = True
         task.paused  = False
         task.pause_event.set()
+        task.subject = cfg.get("subject", "")
+
+    # 记录任务到数据库
+    database.add_task(task.task_id, task.subject, task.total)
 
     t = threading.Thread(target=_send_loop, args=(cfg, recipients), daemon=True)
     task.thread = t
@@ -243,6 +263,11 @@ def _send_loop(cfg: dict, recipients: list):
                 task.add_log(email, name,
                              "success" if success else "failed",
                              reason)
+                
+                # 记录到数据库
+                database.add_email_log(task.task_id, email, name,
+                                     "success" if success else "failed",
+                                     reason)
 
                 # 随机间隔（最后一封不等待）
                 if email != recipients[-1][0] and task.running:
@@ -266,6 +291,14 @@ def _send_loop(cfg: dict, recipients: list):
             task.running      = False
             task.paused       = False
             task.current_email= ""
+        
+        # 更新任务状态到数据库
+        database.update_task_status(
+            task.task_id, 
+            'completed' if task.failed == 0 else 'completed_with_errors',
+            task.sent, 
+            task.failed
+        )
 
 
 # ─── 暂停 / 继续 / 停止 ───────────────────────────────────────

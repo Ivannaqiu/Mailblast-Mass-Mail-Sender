@@ -27,6 +27,7 @@ from flask import (Flask, render_template, request, jsonify,
 import openpyxl
 import mailer
 import io
+import database
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 50 * 1024 * 1024   # 50 MB 附件限制
@@ -154,6 +155,7 @@ def api_send():
         "interval_max":    float(d.get("interval_max", 8)),
         "max_retries":     int(d.get("max_retries", 2)),
         "attachments":     d.get("attachments", []),
+        "custom_vars":     d.get("custom_vars", {}),
     }
 
     ok, msg = mailer.start_sending(cfg, recipients)
@@ -234,6 +236,29 @@ def export_failed():
     return send_file(buf, mimetype="text/csv",
                      as_attachment=True,
                      download_name="failed_list.csv")
+
+
+# ─── 数据管理 API ─────────────────────────────────────────────
+@app.route("/api/history")
+def get_history():
+    """获取发送任务历史"""
+    limit = request.args.get("limit", 100, type=int)
+    tasks = database.get_task_history(limit)
+    return _json_ok({"tasks": tasks})
+
+@app.route("/api/history/<task_id>")
+def get_task_details(task_id):
+    """获取任务详细信息"""
+    details = database.get_task_details(task_id)
+    if not details:
+        return _json_err("任务不存在")
+    return _json_ok({"details": details})
+
+@app.route("/api/statistics")
+def get_statistics():
+    """获取统计数据"""
+    stats = database.get_statistics()
+    return _json_ok({"statistics": stats})
 
 
 # ─── 入口 ─────────────────────────────────────────────────────

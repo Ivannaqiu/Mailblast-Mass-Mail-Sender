@@ -361,8 +361,18 @@
       </div>
     </div>
 
+    <!-- 导航菜单 -->
+    <div style="margin-bottom: 20px;">
+      <div class="section-title">📋 导航</div>
+      <div style="display: flex; flex-direction: column; gap: 6px;">
+        <button class="btn btn-ghost btn-sm btn-block" onclick="switchTab('send')">✉️ 邮件发送</button>
+        <button class="btn btn-ghost btn-sm btn-block" onclick="switchTab('history')">📊 发送历史</button>
+        <button class="btn btn-ghost btn-sm btn-block" onclick="switchTab('stats')">📈 统计分析</button>
+      </div>
+    </div>
+
     <!-- SMTP 配置 -->
-    <div>
+    <div id="smtpConfigSection">
       <div class="section-title">📡 发件账号配置</div>
 
       <div class="preset-row" id="presets">
@@ -402,7 +412,7 @@
     </div>
 
     <!-- 发送参数 -->
-    <div>
+    <div id="sendParamsSection">
       <div class="section-title">⚙️ 发送参数</div>
       <div class="field">
         <label>随机间隔（秒）</label>
@@ -430,134 +440,280 @@
   <!-- ══════════════ MAIN ══════════════ -->
   <main class="main">
 
-    <!-- 收件人 -->
-    <div class="card">
-      <div class="card-title">
-        👥 收件人列表
-        <span class="badge" id="recipientBadge">0 人</span>
-      </div>
+    <!-- 邮件发送标签页 -->
+    <div id="sendTab" class="tab-content">
+      <!-- 收件人 -->
+      <div class="card">
+        <div class="card-title">
+          👥 收件人列表
+          <span class="badge" id="recipientBadge">0 人</span>
+        </div>
 
-      <div style="display:flex; gap:12px; align-items:center; flex-wrap:wrap;">
-        <label class="btn btn-ghost btn-sm" style="cursor:pointer;">
-          📂 导入 Excel
-          <input id="excelInput" type="file" accept=".xlsx,.xls" style="display:none" onchange="parseExcel(this)">
-        </label>
-        <button class="btn btn-ghost btn-sm" onclick="clearRecipients()">🗑 清空</button>
-        <div class="hint" style="margin:0;">Excel格式：A列=邮箱地址，B列=称呼（第1行为标题）</div>
-      </div>
-
-      <div id="recipientInfo" class="recipient-count" style="margin-top:10px;"></div>
-      <div id="parseErrors" class="error-list"></div>
-    </div>
-
-    <!-- 邮件内容 -->
-    <div class="card">
-      <div class="card-title">
-        ✉️ 邮件内容
-        <span class="badge" id="templateBadge">选择模板</span>
-      </div>
-
-      <div style="display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin-bottom:16px;">
-        <label class="btn btn-ghost btn-sm" onclick="loadTemplate('formal')">📄 正式模板</label>
-        <label class="btn btn-ghost btn-sm" onclick="loadTemplate('friendly')">😊 友好模板</label>
-        <label class="btn btn-ghost btn-sm" onclick="loadTemplate('notification')">🔔 通知模板</label>
-        <div class="hint" style="margin:0;">选择模板后，只需修改其中的具体内容</div>
-      </div>
-
-      <div class="field">
-        <label>邮件主题</label>
-        <input id="subject" type="text" placeholder="请输入邮件标题">
-      </div>
-
-      <div class="field">
-        <label>
-          邮件正文
-          <span style="color:var(--accent); font-family:var(--mono); font-size:11px; margin-left:8px;">
-            使用 %TO_NAME% 插入收件人称呼
-          </span>
-        </label>
-        <div id="quillEditor"></div>
-        <div class="toggle-wrap" style="margin-top:8px;">
-          <label class="toggle">
-            <input type="checkbox" id="isHtml" checked>
-            <span class="toggle-slider"></span>
+        <div style="display:flex; gap:12px; align-items:center; flex-wrap:wrap;">
+          <label class="btn btn-ghost btn-sm" style="cursor:pointer;">
+            📂 导入 Excel
+            <input id="excelInput" type="file" accept=".xlsx,.xls" style="display:none" onchange="parseExcel(this)">
           </label>
-          <span class="toggle-label">HTML 格式发送（推荐）</span>
+          <button class="btn btn-ghost btn-sm" onclick="clearRecipients()">🗑 清空</button>
+          <div class="hint" style="margin:0;">Excel格式：A列=邮箱地址，B列=称呼（第1行为标题）</div>
+        </div>
+
+        <div id="recipientInfo" class="recipient-count" style="margin-top:10px;"></div>
+        <div id="parseErrors" class="error-list"></div>
+      </div>
+
+      <!-- 邮件内容 -->
+      <div class="card">
+        <div class="card-title">
+          ✉️ 邮件内容
+          <span class="badge" id="templateBadge">选择模板</span>
+        </div>
+
+        <div style="display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin-bottom:16px;">
+          <label class="btn btn-ghost btn-sm" onclick="loadTemplate('formal')">📄 正式模板</label>
+          <label class="btn btn-ghost btn-sm" onclick="loadTemplate('friendly')">😊 友好模板</label>
+          <label class="btn btn-ghost btn-sm" onclick="loadTemplate('notification')">🔔 通知模板</label>
+          <div class="hint" style="margin:0;">选择模板后，只需修改其中的具体内容</div>
+        </div>
+
+        <div class="field">
+          <label>邮件主题</label>
+          <input id="subject" type="text" placeholder="请输入邮件标题">
+        </div>
+
+        <div class="field">
+          <label>
+            邮件正文
+            <span style="color:var(--accent); font-family:var(--mono); font-size:11px; margin-left:8px;">
+              使用 %TO_NAME%、%CURRENT_DATE% 等变量
+            </span>
+          </label>
+          <div id="quillEditor"></div>
+          <div class="toggle-wrap" style="margin-top:8px;">
+            <label class="toggle">
+              <input type="checkbox" id="isHtml" checked>
+              <span class="toggle-slider"></span>
+            </label>
+            <span class="toggle-label">HTML 格式发送（推荐）</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 自定义变量 -->
+      <div class="card">
+        <div class="card-title">
+          🔧 自定义变量
+          <span class="badge" id="varCountBadge">0 个</span>
+        </div>
+
+        <div style="display:flex; gap:10px; margin-bottom:12px;">
+          <input id="varKey" type="text" placeholder="变量名（如 PROJECT_NAME）" style="flex:2;">
+          <input id="varValue" type="text" placeholder="变量值" style="flex:3;">
+          <button class="btn btn-primary btn-sm" onclick="addCustomVar()">添加</button>
+        </div>
+
+        <div id="customVarList" class="att-list"></div>
+        <div class="hint" style="margin-top:8px;">
+          在邮件正文中使用 <code>%变量名%</code> 插入变量值
+        </div>
+      </div>
+
+      <!-- 附件 -->
+      <div class="card">
+        <div class="card-title">📎 附件</div>
+        <div class="dropzone" id="dropzone"
+             ondragover="dragOver(event)" ondragleave="dragLeave(event)" ondrop="dropFiles(event)"
+             onclick="document.getElementById('fileInput').click()">
+          <div class="icon">📁</div>
+          <div>拖拽文件到这里，或点击选择</div>
+          <div class="hint" style="margin-top:4px;">所有收件人将收到相同附件 · 最大 50MB</div>
+          <input id="fileInput" type="file" multiple style="display:none" onchange="uploadFiles(this.files)">
+        </div>
+        <div class="att-list" id="attList"></div>
+      </div>
+
+      <!-- 控制 & 进度 -->
+      <div class="card">
+        <div class="card-title">🚀 发送控制</div>
+
+        <div class="control-row" style="margin-bottom:20px;">
+          <button class="btn btn-success" id="btnSend" onclick="startSend()">▶ 开始发送</button>
+          <button class="btn btn-warn"    id="btnPause"  onclick="pauseResume()" disabled>⏸ 暂停</button>
+          <button class="btn btn-danger"  id="btnStop"   onclick="stopSend()" disabled>⏹ 停止</button>
+          <button class="btn btn-ghost"   id="btnRetry"  onclick="retrySend()" style="margin-left:auto;" disabled>🔄 重试失败</button>
+        </div>
+
+        <div class="stats-row">
+          <div class="stat-box s-total">
+            <div class="stat-num" id="statTotal">0</div>
+            <div class="stat-lbl">总计</div>
+          </div>
+          <div class="stat-box s-sent">
+            <div class="stat-num" id="statSent">0</div>
+            <div class="stat-lbl">成功</div>
+          </div>
+          <div class="stat-box s-failed">
+            <div class="stat-num" id="statFailed">0</div>
+            <div class="stat-lbl">失败</div>
+          </div>
+          <div class="stat-box s-pending">
+            <div class="stat-num" id="statPending">0</div>
+            <div class="stat-lbl">待发</div>
+          </div>
+        </div>
+
+        <div class="progress-bar-wrap">
+          <div class="progress-bar" id="progressBar"></div>
+        </div>
+
+        <div class="current-sending" id="currentSending"></div>
+
+        <!-- 日志 -->
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+          <div class="section-title" style="margin:0;">实时日志</div>
+          <div style="display:flex; gap:8px;">
+            <button class="btn btn-ghost btn-sm" onclick="downloadLogs()">⬇ 完整日志</button>
+            <button class="btn btn-ghost btn-sm" onclick="downloadFailed()" id="btnDlFailed">⬇ 失败名单</button>
+          </div>
+        </div>
+        <div class="log-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>时间</th>
+                <th>邮箱</th>
+                <th>称呼</th>
+                <th>状态</th>
+                <th>说明</th>
+              </tr>
+            </thead>
+            <tbody id="logBody"></tbody>
+          </table>
         </div>
       </div>
     </div>
 
-    <!-- 附件 -->
-    <div class="card">
-      <div class="card-title">📎 附件</div>
-      <div class="dropzone" id="dropzone"
-           ondragover="dragOver(event)" ondragleave="dragLeave(event)" ondrop="dropFiles(event)"
-           onclick="document.getElementById('fileInput').click()">
-        <div class="icon">📁</div>
-        <div>拖拽文件到这里，或点击选择</div>
-        <div class="hint" style="margin-top:4px;">所有收件人将收到相同附件 · 最大 50MB</div>
-        <input id="fileInput" type="file" multiple style="display:none" onchange="uploadFiles(this.files)">
+    <!-- 发送历史标签页 -->
+    <div id="historyTab" class="tab-content" style="display:none;">
+      <div class="card">
+        <div class="card-title">
+          📊 发送任务历史
+          <span class="badge" id="historyCountBadge">0 个任务</span>
+        </div>
+
+        <div class="log-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>任务ID</th>
+                <th>主题</th>
+                <th>总计</th>
+                <th>成功</th>
+                <th>失败</th>
+                <th>开始时间</th>
+                <th>状态</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody id="historyBody"></tbody>
+          </table>
+        </div>
       </div>
-      <div class="att-list" id="attList"></div>
+
+      <!-- 任务详情 -->
+      <div id="taskDetailCard" class="card" style="display:none;">
+        <div class="card-title">
+          📋 任务详情
+          <span class="badge" id="detailTaskId"></span>
+        </div>
+
+        <div style="display:grid; grid-template-columns: repeat(4, 1fr); gap:12px; margin-bottom:20px;">
+          <div class="stat-box">
+            <div class="stat-num" id="detailTotal">0</div>
+            <div class="stat-lbl">总计</div>
+          </div>
+          <div class="stat-box s-sent">
+            <div class="stat-num" id="detailSent">0</div>
+            <div class="stat-lbl">成功</div>
+          </div>
+          <div class="stat-box s-failed">
+            <div class="stat-num" id="detailFailed">0</div>
+            <div class="stat-lbl">失败</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-num" id="detailSuccessRate">0%</div>
+            <div class="stat-lbl">成功率</div>
+          </div>
+        </div>
+
+        <div style="margin-bottom:16px;">
+          <div style="font-size:12px; color:var(--muted); margin-bottom:4px;">主题</div>
+          <div id="detailSubject" style="font-family:var(--mono); font-size:13px;"></div>
+        </div>
+
+        <div style="margin-bottom:16px;">
+          <div style="font-size:12px; color:var(--muted); margin-bottom:4px;">时间信息</div>
+          <div style="font-family:var(--mono); font-size:12px;">
+            <div>开始时间: <span id="detailStartTime"></span></div>
+            <div>结束时间: <span id="detailEndTime"></span></div>
+          </div>
+        </div>
+
+        <div style="margin-bottom:12px;">
+          <div class="section-title" style="margin:0;">发送记录</div>
+        </div>
+        <div class="log-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>时间</th>
+                <th>邮箱</th>
+                <th>称呼</th>
+                <th>状态</th>
+                <th>说明</th>
+              </tr>
+            </thead>
+            <tbody id="detailLogs"></tbody>
+          </table>
+        </div>
+      </div>
     </div>
 
-    <!-- 控制 & 进度 -->
-    <div class="card">
-      <div class="card-title">🚀 发送控制</div>
+    <!-- 统计分析标签页 -->
+    <div id="statsTab" class="tab-content" style="display:none;">
+      <div class="card">
+        <div class="card-title">📈 发送统计</div>
 
-      <div class="control-row" style="margin-bottom:20px;">
-        <button class="btn btn-success" id="btnSend" onclick="startSend()">▶ 开始发送</button>
-        <button class="btn btn-warn"    id="btnPause"  onclick="pauseResume()" disabled>⏸ 暂停</button>
-        <button class="btn btn-danger"  id="btnStop"   onclick="stopSend()" disabled>⏹ 停止</button>
-        <button class="btn btn-ghost"   id="btnRetry"  onclick="retrySend()" style="margin-left:auto;" disabled>🔄 重试失败</button>
-      </div>
+        <div class="stats-row">
+          <div class="stat-box">
+            <div class="stat-num" id="statsTotalTasks">0</div>
+            <div class="stat-lbl">总任务数</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-num" id="statsTotalEmails">0</div>
+            <div class="stat-lbl">总邮件数</div>
+          </div>
+          <div class="stat-box s-sent">
+            <div class="stat-num" id="statsSuccessEmails">0</div>
+            <div class="stat-lbl">成功邮件</div>
+          </div>
+          <div class="stat-box s-failed">
+            <div class="stat-num" id="statsFailedEmails">0</div>
+            <div class="stat-lbl">失败邮件</div>
+          </div>
+        </div>
 
-      <div class="stats-row">
-        <div class="stat-box s-total">
-          <div class="stat-num" id="statTotal">0</div>
-          <div class="stat-lbl">总计</div>
+        <div style="margin-top:20px; margin-bottom:16px;">
+          <div class="section-title" style="margin:0;">成功率</div>
+          <div style="font-size: 32px; font-weight: 700; font-family: var(--mono); color: var(--success);" id="statsSuccessRate">0%</div>
         </div>
-        <div class="stat-box s-sent">
-          <div class="stat-num" id="statSent">0</div>
-          <div class="stat-lbl">成功</div>
-        </div>
-        <div class="stat-box s-failed">
-          <div class="stat-num" id="statFailed">0</div>
-          <div class="stat-lbl">失败</div>
-        </div>
-        <div class="stat-box s-pending">
-          <div class="stat-num" id="statPending">0</div>
-          <div class="stat-lbl">待发</div>
-        </div>
-      </div>
 
-      <div class="progress-bar-wrap">
-        <div class="progress-bar" id="progressBar"></div>
-      </div>
-
-      <div class="current-sending" id="currentSending"></div>
-
-      <!-- 日志 -->
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-        <div class="section-title" style="margin:0;">实时日志</div>
-        <div style="display:flex; gap:8px;">
-          <button class="btn btn-ghost btn-sm" onclick="downloadLogs()">⬇ 完整日志</button>
-          <button class="btn btn-ghost btn-sm" onclick="downloadFailed()" id="btnDlFailed">⬇ 失败名单</button>
+        <div style="margin-bottom:16px;">
+          <div class="section-title" style="margin:0;">最近7天发送趋势</div>
+          <div id="recentStatsChart" style="margin-top:12px; height: 200px; background: var(--surface2); border-radius: 8px; padding: 16px;">
+            <div id="recentStatsContent" style="font-family: var(--mono); font-size: 12px; line-height: 1.5;"></div>
+          </div>
         </div>
-      </div>
-      <div class="log-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>时间</th>
-              <th>邮箱</th>
-              <th>称呼</th>
-              <th>状态</th>
-              <th>说明</th>
-            </tr>
-          </thead>
-          <tbody id="logBody"></tbody>
-        </table>
       </div>
     </div>
 
@@ -571,6 +727,7 @@
 // ─── 全局状态 ───────────────────────────────────────────────
 let recipients   = [];
 let attachments  = [];
+let customVars   = {};  // 自定义变量
 let sseSource    = null;
 let isRunning    = false;
 let isPaused     = false;
@@ -832,6 +989,48 @@ function getSmtpCfg() {
   };
 }
 
+// ─── 自定义变量管理 ─────────────────────────────────────────
+function addCustomVar() {
+  const key = document.getElementById('varKey').value.trim();
+  const value = document.getElementById('varValue').value.trim();
+  
+  if (!key) {
+    toast('请输入变量名', 'warn');
+    return;
+  }
+  
+  customVars[key] = value;
+  renderCustomVars();
+  document.getElementById('varKey').value = '';
+  document.getElementById('varValue').value = '';
+  toast(`已添加变量 ${key}`, 'ok');
+}
+
+function removeCustomVar(key) {
+  delete customVars[key];
+  renderCustomVars();
+  toast(`已删除变量 ${key}`, 'ok');
+}
+
+function renderCustomVars() {
+  const list = document.getElementById('customVarList');
+  const countBadge = document.getElementById('varCountBadge');
+  
+  list.innerHTML = '';
+  const keys = Object.keys(customVars);
+  countBadge.textContent = `${keys.length} 个`;
+  
+  keys.forEach(key => {
+    list.innerHTML += `
+      <div class="att-item">
+        <span>🔧</span>
+        <span class="att-name">%${key}%</span>
+        <span class="att-size">${customVars[key]}</span>
+        <span class="att-remove" onclick="removeCustomVar('${key}')">✕</span>
+      </div>`;
+  });
+}
+
 function buildPayload() {
   const html = quill.root.innerHTML;
   const text = quill.getText().trim();
@@ -842,6 +1041,7 @@ function buildPayload() {
     is_html:     document.getElementById('isHtml').checked,
     attachments: attachments,
     recipients:  recipients,
+    custom_vars: customVars,
   };
 }
 
@@ -1014,6 +1214,180 @@ window.addEventListener('load', async () => {
   updateUI(d);
   if (d.running) startSSE();
 });
+
+// ─── 标签页切换 ──────────────────────────────────────────────
+function switchTab(tabName) {
+  // 隐藏所有标签页
+  document.querySelectorAll('.tab-content').forEach(tab => {
+    tab.style.display = 'none';
+  });
+  
+  // 显示选中的标签页
+  document.getElementById(`${tabName}Tab`).style.display = 'block';
+  
+  // 显示/隐藏侧边栏配置
+  const smtpConfigSection = document.getElementById('smtpConfigSection');
+  const sendParamsSection = document.getElementById('sendParamsSection');
+  
+  if (tabName === 'send') {
+    smtpConfigSection.style.display = 'block';
+    sendParamsSection.style.display = 'block';
+  } else {
+    smtpConfigSection.style.display = 'none';
+    sendParamsSection.style.display = 'none';
+  }
+  
+  // 加载对应数据
+  if (tabName === 'history') {
+    loadHistory();
+  } else if (tabName === 'stats') {
+    loadStatistics();
+  }
+}
+
+// ─── 历史记录管理 ────────────────────────────────────────────
+async function loadHistory() {
+  try {
+    const response = await fetch('/api/history');
+    const data = await response.json();
+    if (data.success) {
+      const tasks = data.tasks;
+      const historyBody = document.getElementById('historyBody');
+      const historyCountBadge = document.getElementById('historyCountBadge');
+      
+      historyCountBadge.textContent = `${tasks.length} 个任务`;
+      historyBody.innerHTML = '';
+      
+      if (tasks.length === 0) {
+        historyBody.innerHTML = '<tr><td colspan="8" style="text-align: center; color: var(--muted);">暂无发送历史</td></tr>';
+        return;
+      }
+      
+      tasks.forEach(task => {
+        const successRate = task.total_recipients > 0 ? 
+          Math.round((task.sent_count / task.total_recipients) * 100) : 0;
+        
+        historyBody.innerHTML += `
+          <tr>
+            <td style="font-size: 11px;">${task.task_id.substring(0, 8)}...</td>
+            <td style="max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${task.subject}</td>
+            <td>${task.total_recipients}</td>
+            <td>${task.sent_count}</td>
+            <td>${task.failed_count}</td>
+            <td>${task.start_time}</td>
+            <td>
+              <span class="tag ${task.status === 'completed' ? 'tag-success' : 'tag-failed'}">
+                ${task.status === 'completed' ? '完成' : '部分失败'}
+              </span>
+            </td>
+            <td>
+              <button class="btn btn-ghost btn-sm" onclick="loadTaskDetails('${task.task_id}')">查看</button>
+            </td>
+          </tr>
+        `;
+      });
+    }
+  } catch (error) {
+    console.error('加载历史记录失败:', error);
+  }
+}
+
+async function loadTaskDetails(taskId) {
+  try {
+    const response = await fetch(`/api/history/${taskId}`);
+    const data = await response.json();
+    if (data.success) {
+      const details = data.details;
+      const taskDetailCard = document.getElementById('taskDetailCard');
+      
+      // 填充详情数据
+      document.getElementById('detailTaskId').textContent = taskId.substring(0, 8) + '...';
+      document.getElementById('detailTotal').textContent = details.total_recipients;
+      document.getElementById('detailSent').textContent = details.sent_count;
+      document.getElementById('detailFailed').textContent = details.failed_count;
+      
+      const successRate = details.total_recipients > 0 ? 
+        Math.round((details.sent_count / details.total_recipients) * 100) : 0;
+      document.getElementById('detailSuccessRate').textContent = `${successRate}%`;
+      
+      document.getElementById('detailSubject').textContent = details.subject;
+      document.getElementById('detailStartTime').textContent = details.start_time;
+      document.getElementById('detailEndTime').textContent = details.end_time || 'N/A';
+      
+      // 填充发送记录
+      const detailLogs = document.getElementById('detailLogs');
+      detailLogs.innerHTML = '';
+      
+      if (details.logs.length === 0) {
+        detailLogs.innerHTML = '<tr><td colspan="5" style="text-align: center; color: var(--muted);">暂无发送记录</td></tr>';
+      } else {
+        details.logs.forEach(log => {
+          detailLogs.innerHTML += `
+            <tr>
+              <td>${log.send_time}</td>
+              <td>${log.email}</td>
+              <td>${log.name}</td>
+              <td>
+                <span class="tag ${log.status === 'success' ? 'tag-success' : 'tag-failed'}">
+                  ${log.status === 'success' ? '成功' : '失败'}
+                </span>
+              </td>
+              <td style="color: var(--muted);">${log.reason || ''}</td>
+            </tr>
+          `;
+        });
+      }
+      
+      // 显示详情卡片
+      taskDetailCard.style.display = 'block';
+    }
+  } catch (error) {
+    console.error('加载任务详情失败:', error);
+  }
+}
+
+// ─── 统计分析 ────────────────────────────────────────────────
+async function loadStatistics() {
+  try {
+    const response = await fetch('/api/statistics');
+    const data = await response.json();
+    if (data.success) {
+      const stats = data.statistics;
+      
+      // 填充统计数据
+      document.getElementById('statsTotalTasks').textContent = stats.total_tasks;
+      document.getElementById('statsTotalEmails').textContent = stats.total_emails;
+      document.getElementById('statsSuccessEmails').textContent = stats.success_emails;
+      document.getElementById('statsFailedEmails').textContent = stats.failed_emails;
+      document.getElementById('statsSuccessRate').textContent = `${stats.success_rate}%`;
+      
+      // 填充最近7天趋势
+      const recentStatsContent = document.getElementById('recentStatsContent');
+      recentStatsContent.innerHTML = '';
+      
+      if (stats.recent_stats.length === 0) {
+        recentStatsContent.innerHTML = '<div style="text-align: center; color: var(--muted);">最近7天无发送记录</div>';
+      } else {
+        stats.recent_stats.forEach(day => {
+          const barWidth = Math.min((day.sent_count / 100) * 100, 100);
+          recentStatsContent.innerHTML += `
+            <div style="display: flex; align-items: center; margin-bottom: 8px;">
+              <div style="width: 80px;">${day.date}</div>
+              <div style="flex: 1; margin: 0 12px;">
+                <div style="height: 12px; background: var(--surface); border-radius: 6px; overflow: hidden;">
+                  <div style="height: 100%; width: ${barWidth}%; background: linear-gradient(90deg, var(--accent), var(--accent2)); border-radius: 6px;"></div>
+                </div>
+              </div>
+              <div style="width: 60px; text-align: right;">${day.sent_count} 封</div>
+            </div>
+          `;
+        });
+      }
+    }
+  } catch (error) {
+    console.error('加载统计数据失败:', error);
+  }
+}
 
 // 输入字段自动保存
 document.getElementById('senderName').addEventListener('input', saveFormData);
