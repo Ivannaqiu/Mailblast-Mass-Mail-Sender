@@ -1,0 +1,36 @@
+# 虚拟环境
+.venv/
+
+# 上传文件目录
+uploads/
+
+# 日志文件
+*.log
+
+# 临时文件
+*.tmp
+*.temp
+
+# 操作系统文件
+.DS_Store
+Thumbs.db
+
+# IDE 文件
+.vscode/
+.idea/
+
+# Python 编译文件
+__pycache__/
+*.pyc
+
+# 环境变量文件
+.env
+.env.local
+
+# 测试文件
+pytest_cache/
+
+# 构建文件
+build/
+dist/
+*.egg-info/

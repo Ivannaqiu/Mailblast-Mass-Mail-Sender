@@ -1,0 +1,1032 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>邮件群发系统</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link href="https://cdn.quilljs.com/1.3.6/quill.snow.css" rel="stylesheet">
+<script src="https://cdn.quilljs.com/1.3.6/quill.min.js"></script>
+<style>
+  :root {
+    --bg:       #f8fafc;
+    --surface:  #ffffff;
+    --surface2: #f1f5f9;
+    --border:   #e2e8f0;
+    --accent:   #3b82f6;
+    --accent2:  #8b5cf6;
+    --success:  #10b981;
+    --danger:   #ef4444;
+    --warn:     #f59e0b;
+    --text:     #1e293b;
+    --muted:    #64748b;
+    --mono:     'JetBrains Mono', monospace;
+    --sans:     'Syne', sans-serif;
+  }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* ── layout ── */
+  .app { display: grid; grid-template-columns: 340px 1fr; min-height: 100vh; }
+
+  /* ── sidebar ── */
+  .sidebar {
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+    padding: 24px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    overflow-y: auto;
+    position: sticky;
+    top: 0;
+    height: 100vh;
+  }
+  .logo {
+    font-size: 18px;
+    font-weight: 800;
+    letter-spacing: -0.5px;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    padding-bottom: 16px;
+    border-bottom: 1px solid var(--border);
+  }
+  .logo span { font-family: var(--mono); font-size: 11px; display: block;
+               -webkit-text-fill-color: var(--muted); margin-top: 2px; font-weight: 400; }
+
+  /* ── section titles ── */
+  .section-title {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 10px;
+  }
+
+  /* ── form fields ── */
+  label { font-size: 12px; color: var(--muted); display: block; margin-bottom: 4px; }
+  input, select, textarea {
+    width: 100%;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    border-radius: 6px;
+    padding: 8px 10px;
+    font-family: var(--mono);
+    font-size: 12px;
+    transition: border-color .2s;
+    outline: none;
+  }
+  input:focus, select:focus, textarea:focus { border-color: var(--accent); }
+  .field { margin-bottom: 12px; }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .row3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+
+  /* ── buttons ── */
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    padding: 9px 16px;
+    border-radius: 7px;
+    font-family: var(--sans);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    border: none;
+    transition: all .15s;
+    white-space: nowrap;
+  }
+  .btn:disabled { opacity: .4; cursor: not-allowed; }
+  .btn-primary  { background: var(--accent);  color: #fff; }
+  .btn-primary:hover:not(:disabled)  { background: #3b7af0; }
+  .btn-success  { background: var(--success); color: #000; }
+  .btn-success:hover:not(:disabled)  { filter: brightness(1.1); }
+  .btn-danger   { background: var(--danger);  color: #fff; }
+  .btn-danger:hover:not(:disabled)   { filter: brightness(1.1); }
+  .btn-warn     { background: var(--warn);    color: #000; }
+  .btn-warn:hover:not(:disabled)     { filter: brightness(1.1); }
+  .btn-ghost    { background: var(--surface2); color: var(--text); border: 1px solid var(--border); }
+  .btn-ghost:hover:not(:disabled)    { border-color: var(--accent); color: var(--accent); }
+  .btn-sm { padding: 6px 11px; font-size: 12px; }
+  .btn-block { width: 100%; }
+
+  /* ── main panel ── */
+  .main { padding: 28px 32px; display: flex; flex-direction: column; gap: 24px; overflow-y: auto; }
+
+  /* ── card ── */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 22px 24px;
+  }
+  .card-title {
+    font-size: 14px;
+    font-weight: 700;
+    margin-bottom: 16px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .card-title .badge {
+    background: var(--surface2);
+    font-family: var(--mono);
+    font-size: 11px;
+    padding: 2px 8px;
+    border-radius: 20px;
+    color: var(--muted);
+    font-weight: 400;
+  }
+
+  /* ── quill editor ── */
+  .ql-container.ql-snow { border-color: var(--border) !important; border-radius: 0 0 7px 7px; background: var(--surface2); }
+  .ql-toolbar.ql-snow   { border-color: var(--border) !important; border-radius: 7px 7px 0 0; background: var(--surface); }
+  .ql-editor { min-height: 180px; color: var(--text); font-family: var(--mono); font-size: 13px; }
+  .ql-editor.ql-blank::before { color: var(--muted) !important; }
+  .ql-snow .ql-stroke { stroke: var(--muted) !important; }
+  .ql-snow .ql-fill   { fill:   var(--muted) !important; }
+  .ql-snow .ql-picker  { color: var(--muted) !important; }
+  .ql-snow .ql-picker-options { background: var(--surface2) !important; border-color: var(--border) !important; }
+  /* 支持中文字体 */
+  .ql-font-SimSun { font-family: SimSun, serif; }
+  .ql-font-KaiTi { font-family: KaiTi, cursive; }
+  .ql-size-small { font-size: 0.75em; }
+  .ql-size-large { font-size: 1.5em; }
+  .ql-size-huge { font-size: 2.5em; }
+
+  /* ── recipient table ── */
+  .recipient-count {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--muted);
+    margin-top: 10px;
+  }
+  .recipient-count strong { color: var(--accent); }
+  .error-list { margin-top: 10px; }
+  .error-item {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--danger);
+    padding: 4px 0;
+    border-bottom: 1px solid var(--border);
+  }
+
+  /* ── attachment list ── */
+  .att-list { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+  .att-item {
+    display: flex; align-items: center; gap: 10px;
+    background: var(--surface2); border: 1px solid var(--border);
+    border-radius: 6px; padding: 8px 12px; font-size: 12px; font-family: var(--mono);
+  }
+  .att-item .att-name { flex: 1; }
+  .att-item .att-size { color: var(--muted); }
+  .att-remove { cursor: pointer; color: var(--danger); font-size: 14px; }
+
+  /* ── drop zone ── */
+  .dropzone {
+    border: 2px dashed var(--border);
+    border-radius: 8px;
+    padding: 24px;
+    text-align: center;
+    cursor: pointer;
+    transition: all .2s;
+    font-size: 13px;
+    color: var(--muted);
+  }
+  .dropzone:hover, .dropzone.drag-over { border-color: var(--accent); color: var(--accent); background: rgba(79,142,247,.05); }
+  .dropzone .icon { font-size: 28px; margin-bottom: 8px; }
+
+  /* ── progress ── */
+  .progress-bar-wrap {
+    height: 6px; background: var(--surface2);
+    border-radius: 3px; overflow: hidden; margin: 12px 0;
+  }
+  .progress-bar {
+    height: 100%;
+    background: linear-gradient(90deg, var(--accent), var(--accent2));
+    border-radius: 3px;
+    transition: width .5s ease;
+    width: 0%;
+  }
+  .stats-row {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 16px;
+  }
+  .stat-box {
+    background: var(--surface2); border-radius: 8px; padding: 12px;
+    text-align: center; border: 1px solid var(--border);
+  }
+  .stat-num { font-family: var(--mono); font-size: 22px; font-weight: 700; }
+  .stat-lbl { font-size: 10px; color: var(--muted); margin-top: 2px; text-transform: uppercase; letter-spacing: 1px; }
+  .stat-box.s-sent    .stat-num { color: var(--success); }
+  .stat-box.s-failed  .stat-num { color: var(--danger);  }
+  .stat-box.s-pending .stat-num { color: var(--accent);  }
+  .stat-box.s-total   .stat-num { color: var(--text);    }
+
+  .current-sending {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--muted);
+    margin-bottom: 12px;
+    min-height: 18px;
+  }
+  .current-sending span { color: var(--accent); }
+
+  /* ── log table ── */
+  .log-wrap {
+    max-height: 320px;
+    overflow-y: auto;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+  }
+  table { width: 100%; border-collapse: collapse; }
+  th {
+    background: var(--surface2);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: var(--muted);
+    padding: 10px 14px;
+    text-align: left;
+    position: sticky; top: 0;
+  }
+  td {
+    padding: 9px 14px;
+    font-size: 12px;
+    font-family: var(--mono);
+    border-top: 1px solid var(--border);
+  }
+  tr:hover td { background: rgba(255,255,255,.02); }
+  .tag {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 20px;
+    font-size: 10px;
+    font-weight: 700;
+  }
+  .tag-success { background: rgba(52,211,153,.15); color: var(--success); }
+  .tag-failed  { background: rgba(248,113,113,.15); color: var(--danger);  }
+  .tag-skipped { background: rgba(251,191,36,.15);  color: var(--warn);    }
+
+  /* ── control row ── */
+  .control-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+
+  /* ── toast ── */
+  #toast {
+    position: fixed; bottom: 28px; right: 28px;
+    background: var(--surface2); border: 1px solid var(--border);
+    border-radius: 10px; padding: 14px 20px;
+    font-size: 13px; color: var(--text);
+    box-shadow: 0 8px 32px rgba(0,0,0,.4);
+    transform: translateY(20px); opacity: 0;
+    transition: all .3s; pointer-events: none; z-index: 9999;
+    max-width: 340px;
+  }
+  #toast.show { transform: translateY(0); opacity: 1; }
+  #toast.t-ok   { border-color: var(--success); }
+  #toast.t-err  { border-color: var(--danger);  }
+  #toast.t-warn { border-color: var(--warn);    }
+
+  /* ── status pill ── */
+  .status-pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-family: var(--mono); font-size: 11px;
+    background: var(--surface2); border: 1px solid var(--border);
+    border-radius: 20px; padding: 4px 12px;
+  }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
+  .dot.running { background: var(--success); animation: pulse 1.2s infinite; }
+  .dot.paused  { background: var(--warn); }
+  .dot.failed  { background: var(--danger); }
+  @keyframes pulse {
+    0%,100% { opacity: 1; } 50% { opacity: .4; }
+  }
+
+  /* ── smtp presets ── */
+  .preset-row { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+  .preset-btn {
+    font-size: 11px; padding: 4px 10px; border-radius: 20px;
+    background: var(--surface2); border: 1px solid var(--border);
+    color: var(--muted); cursor: pointer; transition: all .15s; font-family: var(--mono);
+  }
+  .preset-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+  /* ── hint ── */
+  .hint { font-size: 11px; color: var(--muted); margin-top: 4px; }
+  .hint code { color: var(--accent); font-family: var(--mono); }
+
+  /* scrollbar */
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+  /* toggle switch */
+  .toggle-wrap { display: flex; align-items: center; gap: 10px; margin-top: 4px; }
+  .toggle { position: relative; width: 36px; height: 20px; }
+  .toggle input { display: none; }
+  .toggle-slider {
+    position: absolute; inset: 0; border-radius: 20px;
+    background: var(--surface2); border: 1px solid var(--border);
+    cursor: pointer; transition: .2s;
+  }
+  .toggle-slider::before {
+    content: ''; position: absolute;
+    width: 14px; height: 14px; left: 2px; top: 2px;
+    border-radius: 50%; background: var(--muted); transition: .2s;
+  }
+  .toggle input:checked + .toggle-slider { background: var(--accent); border-color: var(--accent); }
+  .toggle input:checked + .toggle-slider::before { transform: translateX(16px); background: #fff; }
+  .toggle-label { font-size: 12px; color: var(--muted); }
+</style>
+</head>
+<body>
+
+<div class="app">
+
+  <!-- ══════════════ SIDEBAR ══════════════ -->
+  <aside class="sidebar">
+    <div>
+      <div class="logo">
+        📬 MailBlast
+        <span>v1.0 · SMTP 群发系统</span>
+      </div>
+    </div>
+
+    <!-- SMTP 配置 -->
+    <div>
+      <div class="section-title">📡 发件账号配置</div>
+
+      <div class="preset-row" id="presets">
+        <button class="preset-btn" onclick="applyPreset('gmail')">Gmail</button>
+        <button class="preset-btn" onclick="applyPreset('qq')">QQ邮箱</button>
+        <button class="preset-btn" onclick="applyPreset('163')">163邮箱</button>
+        <button class="preset-btn" onclick="applyPreset('outlook')">Outlook</button>
+      </div>
+
+      <div class="field">
+        <label>发件人名称</label>
+        <input id="senderName" type="text" placeholder="例如：张三">
+      </div>
+      <div class="field">
+        <label>发件人邮箱</label>
+        <input id="senderEmail" type="email" placeholder="your@email.com">
+      </div>
+      <div class="field">
+      <label>显示邮箱（收件人看到的）</label>
+      <input id="displayEmail" type="email" placeholder="official@as.cn">
+      </div>
+      <div class="field">
+        <label>授权码 / 密码</label>
+        <input id="senderPassword" type="password" placeholder="SMTP授权码（非登录密码）">
+      </div>
+      <div class="row2">
+        <div class="field">
+          <label>SMTP 服务器</label>
+          <input id="smtpHost" type="text" placeholder="smtp.gmail.com">
+        </div>
+        <div class="field">
+          <label>端口</label>
+          <input id="smtpPort" type="number" value="587">
+        </div>
+      </div>
+      <button class="btn btn-ghost btn-sm btn-block" onclick="testSmtp()">🔌 测试连接</button>
+    </div>
+
+    <!-- 发送参数 -->
+    <div>
+      <div class="section-title">⚙️ 发送参数</div>
+      <div class="field">
+        <label>随机间隔（秒）</label>
+        <div class="row2">
+          <input id="intervalMin" type="number" value="3" min="1" placeholder="最小">
+          <input id="intervalMax" type="number" value="8" min="1" placeholder="最大">
+        </div>
+        <div class="hint">每封邮件发送后随机等待 <code>min</code>~<code>max</code> 秒</div>
+      </div>
+      <div class="field">
+        <label>失败重试次数</label>
+        <input id="maxRetries" type="number" value="2" min="0" max="5">
+      </div>
+    </div>
+
+    <!-- 状态 -->
+    <div style="margin-top: auto; padding-top: 12px; border-top: 1px solid var(--border);">
+      <div id="statusPill" class="status-pill">
+        <div class="dot" id="statusDot"></div>
+        <span id="statusText">空闲</span>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ══════════════ MAIN ══════════════ -->
+  <main class="main">
+
+    <!-- 收件人 -->
+    <div class="card">
+      <div class="card-title">
+        👥 收件人列表
+        <span class="badge" id="recipientBadge">0 人</span>
+      </div>
+
+      <div style="display:flex; gap:12px; align-items:center; flex-wrap:wrap;">
+        <label class="btn btn-ghost btn-sm" style="cursor:pointer;">
+          📂 导入 Excel
+          <input id="excelInput" type="file" accept=".xlsx,.xls" style="display:none" onchange="parseExcel(this)">
+        </label>
+        <button class="btn btn-ghost btn-sm" onclick="clearRecipients()">🗑 清空</button>
+        <div class="hint" style="margin:0;">Excel格式：A列=邮箱地址，B列=称呼（第1行为标题）</div>
+      </div>
+
+      <div id="recipientInfo" class="recipient-count" style="margin-top:10px;"></div>
+      <div id="parseErrors" class="error-list"></div>
+    </div>
+
+    <!-- 邮件内容 -->
+    <div class="card">
+      <div class="card-title">
+        ✉️ 邮件内容
+        <span class="badge" id="templateBadge">选择模板</span>
+      </div>
+
+      <div style="display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin-bottom:16px;">
+        <label class="btn btn-ghost btn-sm" onclick="loadTemplate('formal')">📄 正式模板</label>
+        <label class="btn btn-ghost btn-sm" onclick="loadTemplate('friendly')">😊 友好模板</label>
+        <label class="btn btn-ghost btn-sm" onclick="loadTemplate('notification')">🔔 通知模板</label>
+        <div class="hint" style="margin:0;">选择模板后，只需修改其中的具体内容</div>
+      </div>
+
+      <div class="field">
+        <label>邮件主题</label>
+        <input id="subject" type="text" placeholder="请输入邮件标题">
+      </div>
+
+      <div class="field">
+        <label>
+          邮件正文
+          <span style="color:var(--accent); font-family:var(--mono); font-size:11px; margin-left:8px;">
+            使用 %TO_NAME% 插入收件人称呼
+          </span>
+        </label>
+        <div id="quillEditor"></div>
+        <div class="toggle-wrap" style="margin-top:8px;">
+          <label class="toggle">
+            <input type="checkbox" id="isHtml" checked>
+            <span class="toggle-slider"></span>
+          </label>
+          <span class="toggle-label">HTML 格式发送（推荐）</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 附件 -->
+    <div class="card">
+      <div class="card-title">📎 附件</div>
+      <div class="dropzone" id="dropzone"
+           ondragover="dragOver(event)" ondragleave="dragLeave(event)" ondrop="dropFiles(event)"
+           onclick="document.getElementById('fileInput').click()">
+        <div class="icon">📁</div>
+        <div>拖拽文件到这里，或点击选择</div>
+        <div class="hint" style="margin-top:4px;">所有收件人将收到相同附件 · 最大 50MB</div>
+        <input id="fileInput" type="file" multiple style="display:none" onchange="uploadFiles(this.files)">
+      </div>
+      <div class="att-list" id="attList"></div>
+    </div>
+
+    <!-- 控制 & 进度 -->
+    <div class="card">
+      <div class="card-title">🚀 发送控制</div>
+
+      <div class="control-row" style="margin-bottom:20px;">
+        <button class="btn btn-success" id="btnSend" onclick="startSend()">▶ 开始发送</button>
+        <button class="btn btn-warn"    id="btnPause"  onclick="pauseResume()" disabled>⏸ 暂停</button>
+        <button class="btn btn-danger"  id="btnStop"   onclick="stopSend()" disabled>⏹ 停止</button>
+        <button class="btn btn-ghost"   id="btnRetry"  onclick="retrySend()" style="margin-left:auto;" disabled>🔄 重试失败</button>
+      </div>
+
+      <div class="stats-row">
+        <div class="stat-box s-total">
+          <div class="stat-num" id="statTotal">0</div>
+          <div class="stat-lbl">总计</div>
+        </div>
+        <div class="stat-box s-sent">
+          <div class="stat-num" id="statSent">0</div>
+          <div class="stat-lbl">成功</div>
+        </div>
+        <div class="stat-box s-failed">
+          <div class="stat-num" id="statFailed">0</div>
+          <div class="stat-lbl">失败</div>
+        </div>
+        <div class="stat-box s-pending">
+          <div class="stat-num" id="statPending">0</div>
+          <div class="stat-lbl">待发</div>
+        </div>
+      </div>
+
+      <div class="progress-bar-wrap">
+        <div class="progress-bar" id="progressBar"></div>
+      </div>
+
+      <div class="current-sending" id="currentSending"></div>
+
+      <!-- 日志 -->
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+        <div class="section-title" style="margin:0;">实时日志</div>
+        <div style="display:flex; gap:8px;">
+          <button class="btn btn-ghost btn-sm" onclick="downloadLogs()">⬇ 完整日志</button>
+          <button class="btn btn-ghost btn-sm" onclick="downloadFailed()" id="btnDlFailed">⬇ 失败名单</button>
+        </div>
+      </div>
+      <div class="log-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>时间</th>
+              <th>邮箱</th>
+              <th>称呼</th>
+              <th>状态</th>
+              <th>说明</th>
+            </tr>
+          </thead>
+          <tbody id="logBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+  </main>
+</div>
+
+<!-- Toast -->
+<div id="toast"></div>
+
+<script>
+// ─── 全局状态 ───────────────────────────────────────────────
+let recipients   = [];
+let attachments  = [];
+let sseSource    = null;
+let isRunning    = false;
+let isPaused     = false;
+let lastLogCount = 0;
+let savedCfg     = null;  // 保存最近一次发送配置，供重试使用
+
+// ─── 表单数据持久化 ─────────────────────────────────────────
+const STORAGE_KEY = 'mailblast_form_data';
+
+function saveFormData() {
+  const data = {
+    senderName: document.getElementById('senderName').value,
+    senderEmail: document.getElementById('senderEmail').value,
+    smtpHost: document.getElementById('smtpHost').value,
+    smtpPort: document.getElementById('smtpPort').value,
+    intervalMin: document.getElementById('intervalMin').value,
+    intervalMax: document.getElementById('intervalMax').value,
+    maxRetries: document.getElementById('maxRetries').value,
+    subject: document.getElementById('subject').value,
+    body: localStorage.getItem('mailblast_body') || '',
+    isHtml: document.getElementById('isHtml').checked,
+  };
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+}
+
+function loadFormData() {
+  const saved = localStorage.getItem(STORAGE_KEY);
+  if (!saved) return;
+  try {
+    const data = JSON.parse(saved);
+    document.getElementById('senderName').value = data.senderName || '';
+    document.getElementById('senderEmail').value = data.senderEmail || '';
+    document.getElementById('smtpHost').value = data.smtpHost || '';
+    document.getElementById('smtpPort').value = data.smtpPort || '587';
+    document.getElementById('intervalMin').value = data.intervalMin || '3';
+    document.getElementById('intervalMax').value = data.intervalMax || '8';
+    document.getElementById('maxRetries').value = data.maxRetries || '2';
+    document.getElementById('subject').value = data.subject || '';
+    document.getElementById('isHtml').checked = data.isHtml !== false;
+    if (data.body) {
+      quill.root.innerHTML = data.body;
+    }
+  } catch (e) {
+    console.error('恢复表单数据失败:', e);
+  }
+}
+
+function saveBody() {
+  const html = quill.root.innerHTML;
+  localStorage.setItem('mailblast_body', html);
+}
+
+// ─── Quill 编辑器 ───────────────────────────────────────────
+const quill = new Quill('#quillEditor', {
+  theme: 'snow',
+  placeholder: '亲爱的 %TO_NAME%，\n\n请在此输入邮件正文...',
+  modules: {
+    toolbar: [
+      [{ 'font': ['SimSun', 'KaiTi', 'Arial', 'Helvetica', 'Georgia', 'Courier New', 'monospace'] }],
+      [{ 'size': ['small', false, 'large', 'huge'] }],
+      ['bold','italic','underline','strike'],
+      [{ color:[] }, { background:[] }],
+      [{ list:'ordered' }, { list:'bullet' }],
+      [{ align:[] }],
+      ['link'],
+      ['clean'],
+    ]
+  }
+});
+
+// ─── 模板功能 ───────────────────────────────────────────────
+const TEMPLATES = {
+  formal: {
+    subject: "中国科学院科技战略咨询研究院科技动态快报（2026年第2期）",
+    body: `
+      <p style="font-family: SimSun, serif; font-size: 16px; line-height: 1.6;"><strong>%TO_NAME%</strong>：</p>
+      <p style="font-family: SimSun, serif; font-size: 16px; line-height: 1.6; margin-top: 12px;">中国科学院科技战略咨询研究院科技动态快报2026年第2期已经发布，请您查阅！欢迎您对这两份产品提出宝贵的意见和建议！</p>
+      <p style="font-family: SimSun, serif; font-size: 16px; line-height: 1.6; margin-top: 12px;">《科技前沿快报》2026年第2期要目：</p>
+      <p style="font-family: SimSun, serif; font-size: 16px; line-height: 1.6; margin-top: 6px;">标题1</p>
+      <p style="font-family: SimSun, serif; font-size: 16px; line-height: 1.6; margin-top: 12px;">《科技政策与咨询快报》2026年第2期要目：</p>
+      <p style="font-family: SimSun, serif; font-size: 16px; line-height: 1.6; margin-top: 6px;">标题1</p>
+      <p style="font-family: SimSun, serif; font-size: 16px; line-height: 1.6; margin-top: 18px;">祝身体健康，工作顺利！</p>
+      <p style="font-family: SimSun, serif; font-size: 16px; line-height: 1.6; margin-top: 24px; text-align: right;">中国科学院科技战略咨询研究院</p>
+      <p style="font-family: SimSun, serif; font-size: 16px; line-height: 1.6; text-align: right;">网址：www.casisd.cn</p>
+      <p style="font-family: SimSun, serif; font-size: 16px; line-height: 1.6; text-align: right;">电话：010-59358510</p>
+      <p style="font-family: SimSun, serif; font-size: 16px; line-height: 1.6; text-align: right;">Email：publications@casisd.cn</p>
+    `
+  },
+  friendly: {
+    subject: "友好问候",
+    body: `
+      <p style="font-family: KaiTi, cursive; font-size: 16px; line-height: 1.6;">亲爱的 %TO_NAME%：</p>
+      <p style="font-family: KaiTi, cursive; font-size: 16px; line-height: 1.6; margin-top: 20px;">你好！</p>
+      <p style="font-family: KaiTi, cursive; font-size: 16px; line-height: 1.6; margin-top: 15px;">最近怎么样？这里是邮件的主要内容，轻松友好的语气。</p>
+      <p style="font-family: KaiTi, cursive; font-size: 16px; line-height: 1.6; margin-top: 15px;">期待你的回复！</p>
+      <p style="font-family: KaiTi, cursive; font-size: 16px; line-height: 1.6; margin-top: 30px;">祝好</p>
+      <p style="font-family: KaiTi, cursive; font-size: 16px; line-height: 1.6; margin-top: 10px;">朋友</p>
+      <p style="font-family: KaiTi, cursive; font-size: 16px; line-height: 1.6; margin-top: 20px;">${new Date().toLocaleDateString()}</p>
+    `
+  },
+  notification: {
+    subject: "重要通知",
+    body: `
+      <p style="font-family: Arial, sans-serif; font-size: 15px; line-height: 1.5;">尊敬的 %TO_NAME%：</p>
+      <p style="font-family: Arial, sans-serif; font-size: 15px; line-height: 1.5; margin-top: 20px;">这是一条重要通知，请仔细阅读。</p>
+      <p style="font-family: Arial, sans-serif; font-size: 15px; line-height: 1.5; margin-top: 15px; font-weight: bold;">通知内容：</p>
+      <p style="font-family: Arial, sans-serif; font-size: 15px; line-height: 1.5; margin-top: 10px;">这里是通知的具体内容，请根据实际情况修改。</p>
+      <p style="font-family: Arial, sans-serif; font-size: 15px; line-height: 1.5; margin-top: 20px;">如有疑问，请联系我们。</p>
+      <p style="font-family: Arial, sans-serif; font-size: 15px; line-height: 1.5; margin-top: 30px;">此致</p>
+      <p style="font-family: Arial, sans-serif; font-size: 15px; line-height: 1.5; margin-top: 10px;">通知方</p>
+      <p style="font-family: Arial, sans-serif; font-size: 15px; line-height: 1.5; margin-top: 20px;">${new Date().toLocaleDateString()}</p>
+    `
+  }
+};
+
+function loadTemplate(templateName) {
+  const template = TEMPLATES[templateName];
+  if (!template) return;
+  
+  document.getElementById('subject').value = template.subject;
+  quill.root.innerHTML = template.body;
+  saveBody();
+  saveFormData();
+  
+  const badge = document.getElementById('templateBadge');
+  badge.textContent = templateName === 'formal' ? '正式模板' : 
+                     templateName === 'friendly' ? '友好模板' : '通知模板';
+  
+  toast(`已加载 ${badge.textContent}`, 'ok');
+}
+
+// ─── SMTP 预设 ──────────────────────────────────────────────
+const PRESETS = {
+  gmail:   { host: 'smtp.gmail.com',    port: 587 },
+  qq:      { host: 'smtp.qq.com',       port: 587 },
+  '163':   { host: 'smtp.163.com',      port: 587 },
+  outlook: { host: 'smtp.office365.com',port: 587 },
+};
+function applyPreset(key) {
+  const p = PRESETS[key];
+  if (!p) return;
+  document.getElementById('smtpHost').value = p.host;
+  document.getElementById('smtpPort').value = p.port;
+  toast(`已应用 ${key} 配置`, 'ok');
+}
+
+// ─── 测试 SMTP ──────────────────────────────────────────────
+async function testSmtp() {
+  const cfg = getSmtpCfg();
+  const btn = event.target;
+  btn.disabled = true; btn.textContent = '⏳ 测试中…';
+  try {
+    const r = await post('/api/test-smtp', cfg);
+    toast(r.msg, r.success ? 'ok' : 'err');
+  } finally {
+    btn.disabled = false; btn.textContent = '🔌 测试连接';
+  }
+}
+
+// ─── 解析 Excel ─────────────────────────────────────────────
+async function parseExcel(input) {
+  if (!input.files[0]) return;
+  const fd = new FormData();
+  fd.append('file', input.files[0]);
+  const r = await fetch('/api/parse-excel', { method:'POST', body: fd });
+  const d = await r.json();
+  input.value = '';
+
+  if (!d.success) { toast(d.msg, 'err'); return; }
+
+  recipients = d.recipients;
+  updateRecipientUI(d.total, d.errors);
+  toast(`已导入 ${d.total} 个收件人`, 'ok');
+}
+
+function clearRecipients() {
+  recipients = [];
+  document.getElementById('recipientInfo').textContent = '';
+  document.getElementById('parseErrors').innerHTML = '';
+  document.getElementById('recipientBadge').textContent = '0 人';
+}
+
+function updateRecipientUI(total, errors) {
+  document.getElementById('recipientBadge').textContent = `${total} 人`;
+  document.getElementById('recipientInfo').innerHTML =
+    `成功解析 <strong>${total}</strong> 个收件人` +
+    (errors.length ? `，<span style="color:var(--danger)">跳过 ${errors.length} 个无效地址</span>` : '');
+
+  const errDiv = document.getElementById('parseErrors');
+  errDiv.innerHTML = '';
+  errors.slice(0, 10).forEach(e => {
+    errDiv.innerHTML += `<div class="error-item">行 ${e.row}：${e.email} — ${e.reason}</div>`;
+  });
+  if (errors.length > 10)
+    errDiv.innerHTML += `<div class="error-item">…以及 ${errors.length - 10} 个更多错误</div>`;
+}
+
+// ─── 附件 ───────────────────────────────────────────────────
+function dragOver(e)  { e.preventDefault(); e.currentTarget.classList.add('drag-over'); }
+function dragLeave(e) { e.currentTarget.classList.remove('drag-over'); }
+function dropFiles(e) {
+  e.preventDefault();
+  e.currentTarget.classList.remove('drag-over');
+  uploadFiles(e.dataTransfer.files);
+}
+
+async function uploadFiles(files) {
+  if (!files || !files.length) return;
+  const fd = new FormData();
+  for (const f of files) fd.append('files', f);
+  const r = await fetch('/api/upload', { method:'POST', body: fd });
+  const d = await r.json();
+  if (!d.success) { toast(d.msg, 'err'); return; }
+  attachments.push(...d.attachments);
+  renderAttachments();
+  toast(`已上传 ${d.attachments.length} 个文件`, 'ok');
+}
+
+function renderAttachments() {
+  const list = document.getElementById('attList');
+  list.innerHTML = '';
+  attachments.forEach((a, i) => {
+    const sz = a.size > 1024*1024
+      ? (a.size/1024/1024).toFixed(1)+' MB'
+      : (a.size/1024).toFixed(0)+' KB';
+    list.innerHTML += `
+      <div class="att-item">
+        <span>📄</span>
+        <span class="att-name">${a.filename}</span>
+        <span class="att-size">${sz}</span>
+        <span class="att-remove" onclick="removeAtt(${i})">✕</span>
+      </div>`;
+  });
+}
+
+async function removeAtt(i) {
+  const a = attachments[i];
+  await fetch('/api/upload', {
+    method: 'DELETE',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({ path: a.path })
+  });
+  attachments.splice(i, 1);
+  renderAttachments();
+}
+
+// ─── 获取配置 ────────────────────────────────────────────────
+function getSmtpCfg() {
+  return {
+    display_email: document.getElementById('displayEmail').value.trim(),
+    sender_name:     document.getElementById('senderName').value.trim(),
+    sender_email:    document.getElementById('senderEmail').value.trim(),
+    sender_password: document.getElementById('senderPassword').value,
+    smtp_host:       document.getElementById('smtpHost').value.trim(),
+    smtp_port:       parseInt(document.getElementById('smtpPort').value) || 587,
+    interval_min:    parseFloat(document.getElementById('intervalMin').value) || 3,
+    interval_max:    parseFloat(document.getElementById('intervalMax').value) || 8,
+    max_retries:     parseInt(document.getElementById('maxRetries').value) || 2,
+  };
+}
+
+function buildPayload() {
+  const html = quill.root.innerHTML;
+  const text = quill.getText().trim();
+  return {
+    ...getSmtpCfg(),
+    subject:     document.getElementById('subject').value.trim(),
+    body:        document.getElementById('isHtml').checked ? html : text,
+    is_html:     document.getElementById('isHtml').checked,
+    attachments: attachments,
+    recipients:  recipients,
+  };
+}
+
+// ─── 发送控制 ────────────────────────────────────────────────
+async function startSend() {
+  if (recipients.length === 0) { toast('请先导入收件人列表', 'warn'); return; }
+  const p = buildPayload();
+  if (!p.sender_email)    { toast('请填写发件人邮箱', 'warn'); return; }
+  if (!p.sender_password) { toast('请填写授权码', 'warn'); return; }
+  if (!p.subject)         { toast('请填写邮件主题', 'warn'); return; }
+  if (p.interval_min >= p.interval_max) { toast('最小间隔必须小于最大间隔', 'warn'); return; }
+
+  savedCfg = getSmtpCfg();   // 保存供重试
+  lastLogCount = 0;
+
+  const r = await post('/api/send', p);
+  if (!r.success) { toast(r.msg, 'err'); return; }
+  toast('发送任务已启动 🚀', 'ok');
+  startSSE();
+}
+
+async function pauseResume() {
+  if (isPaused) {
+    await post('/api/resume');
+    toast('已继续发送', 'ok');
+  } else {
+    await post('/api/pause');
+    toast('已暂停', 'warn');
+  }
+}
+
+async function stopSend() {
+  if (!confirm('确定要停止发送任务吗？')) return;
+  await post('/api/stop');
+  toast('已停止发送', 'warn');
+}
+
+async function retrySend() {
+  if (!savedCfg) { toast('无发件配置，请重新发送', 'warn'); return; }
+  const r = await post('/api/retry', { cfg: { ...savedCfg, attachments, is_html: document.getElementById('isHtml').checked, subject: document.getElementById('subject').value, body: document.getElementById('isHtml').checked ? quill.root.innerHTML : quill.getText() } });
+  if (!r.success) { toast(r.msg, 'err'); return; }
+  toast('重试任务已启动', 'ok');
+  lastLogCount = 0;
+  startSSE();
+}
+
+// ─── SSE 进度 ────────────────────────────────────────────────
+function startSSE() {
+  if (sseSource) { sseSource.close(); }
+  sseSource = new EventSource('/api/progress');
+  sseSource.onmessage = (e) => {
+    const d = JSON.parse(e.data);
+    updateUI(d);
+    if (!d.running && !d.paused) {
+      sseSource.close();
+      sseSource = null;
+      onFinished(d);
+    }
+  };
+  sseSource.onerror = () => {
+    sseSource && sseSource.close();
+  };
+}
+
+function updateUI(d) {
+  isRunning = d.running;
+  isPaused  = d.paused;
+
+  // 数字统计
+  const done    = d.sent + d.failed;
+  const pending = Math.max(0, d.total - done);
+  document.getElementById('statTotal').textContent   = d.total;
+  document.getElementById('statSent').textContent    = d.sent;
+  document.getElementById('statFailed').textContent  = d.failed;
+  document.getElementById('statPending').textContent = pending;
+
+  // 进度条
+  const pct = d.total > 0 ? Math.round(done / d.total * 100) : 0;
+  document.getElementById('progressBar').style.width = pct + '%';
+
+  // 当前发送
+  const cur = document.getElementById('currentSending');
+  if (d.current_email)
+    cur.innerHTML = `正在发送：<span>${d.current_email}</span>`;
+  else if (!d.running)
+    cur.innerHTML = '';
+
+  // 按钮状态
+  document.getElementById('btnSend').disabled   = d.running;
+  document.getElementById('btnPause').disabled  = !d.running;
+  document.getElementById('btnStop').disabled   = !d.running;
+  document.getElementById('btnRetry').disabled  = d.running;
+
+  const pauseBtn = document.getElementById('btnPause');
+  pauseBtn.textContent = d.paused ? '▶ 继续' : '⏸ 暂停';
+
+  // 状态指示器
+  const dot  = document.getElementById('statusDot');
+  const text = document.getElementById('statusText');
+  if (d.running && !d.paused) {
+    dot.className = 'dot running'; text.textContent = '发送中';
+  } else if (d.paused) {
+    dot.className = 'dot paused';  text.textContent = '已暂停';
+  } else {
+    dot.className = 'dot';         text.textContent = '空闲';
+  }
+
+  // 日志（只渲染新增部分）
+  const logs   = d.latest_logs || [];
+  const tbody  = document.getElementById('logBody');
+  if (logs.length !== lastLogCount) {
+    tbody.innerHTML = '';
+    logs.slice().reverse().forEach(l => {
+      const tagClass = l.status === 'success' ? 'tag-success'
+                     : l.status === 'failed'  ? 'tag-failed' : 'tag-skipped';
+      const tagText  = l.status === 'success' ? '成功'
+                     : l.status === 'failed'  ? '失败' : '跳过';
+      tbody.innerHTML += `
+        <tr>
+          <td>${l.time}</td>
+          <td>${l.email}</td>
+          <td>${l.name}</td>
+          <td><span class="tag ${tagClass}">${tagText}</span></td>
+          <td style="color:var(--muted)">${l.reason || ''}</td>
+        </tr>`;
+    });
+    lastLogCount = logs.length;
+  }
+}
+
+function onFinished(d) {
+  const failedN = d.failed;
+  if (failedN > 0) {
+    document.getElementById('btnRetry').disabled = false;
+    toast(`任务完成。成功 ${d.sent} 封，失败 ${failedN} 封。可点击「重试失败」重发。`, 'warn');
+  } else {
+    toast(`🎉 全部发送完成！共 ${d.sent} 封`, 'ok');
+  }
+  document.getElementById('currentSending').innerHTML = '';
+}
+
+// ─── 下载 ────────────────────────────────────────────────────
+function downloadLogs()   { window.open('/api/export/logs',   '_blank'); }
+function downloadFailed() { window.open('/api/export/failed', '_blank'); }
+
+// ─── 工具函数 ────────────────────────────────────────────────
+async function post(url, data) {
+  const r = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data || {})
+  });
+  return r.json();
+}
+
+let toastTimer;
+function toast(msg, type = 'ok') {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.className = `show t-${type}`;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.className = ''; }, 3500);
+}
+
+// ─── 页面加载：拉取当前状态（防止刷新后丢失进度）────────────
+window.addEventListener('load', async () => {
+  loadFormData();
+  const r = await fetch('/api/status');
+  const d = await r.json();
+  updateUI(d);
+  if (d.running) startSSE();
+});
+
+// 输入字段自动保存
+document.getElementById('senderName').addEventListener('input', saveFormData);
+document.getElementById('senderEmail').addEventListener('input', saveFormData);
+document.getElementById('senderPassword').addEventListener('input', saveFormData);
+document.getElementById('smtpHost').addEventListener('input', saveFormData);
+document.getElementById('smtpPort').addEventListener('input', saveFormData);
+document.getElementById('intervalMin').addEventListener('input', saveFormData);
+document.getElementById('intervalMax').addEventListener('input', saveFormData);
+document.getElementById('maxRetries').addEventListener('input', saveFormData);
+document.getElementById('subject').addEventListener('input', saveFormData);
+document.getElementById('isHtml').addEventListener('change', saveFormData);
+quill.on('text-change', saveBody);
+</script>
+</body>
+</html>
