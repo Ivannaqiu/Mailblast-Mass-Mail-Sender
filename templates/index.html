@@ -159,6 +159,7 @@
   /* 支持中文字体 */
   .ql-font-SimSun { font-family: SimSun, serif; }
   .ql-font-KaiTi { font-family: KaiTi, cursive; }
+  .ql-font-TimesNewRoman { font-family: 'Times New Roman', serif; }
   .ql-size-small { font-size: 0.75em; }
   .ql-size-large { font-size: 1.5em; }
   .ql-size-huge { font-size: 2.5em; }
@@ -408,7 +409,11 @@
           <input id="smtpPort" type="number" value="587">
         </div>
       </div>
-      <button class="btn btn-ghost btn-sm btn-block" onclick="testSmtp()">🔌 测试连接</button>
+      <div class="row2" style="margin-top: 12px;">
+        <button class="btn btn-ghost btn-sm" onclick="testSmtp()">🔌 测试连接</button>
+        <button class="btn btn-primary btn-sm" onclick="saveConfig()">💾 保存配置</button>
+        <button class="btn btn-ghost btn-sm" onclick="loadConfig()">📂 加载配置</button>
+      </div>
     </div>
 
     <!-- 发送参数 -->
@@ -425,6 +430,11 @@
       <div class="field">
         <label>失败重试次数</label>
         <input id="maxRetries" type="number" value="2" min="0" max="5">
+      </div>
+      <div class="field">
+        <label>批量重连（封）</label>
+        <input id="batchSize" type="number" value="10" min="1" placeholder="每n封重连一次">
+        <div class="hint">每发送n封邮件后自动重新连接SMTP服务器</div>
       </div>
     </div>
 
@@ -454,11 +464,14 @@
             📂 导入 Excel
             <input id="excelInput" type="file" accept=".xlsx,.xls" style="display:none" onchange="parseExcel(this)">
           </label>
+          <button class="btn btn-primary btn-sm" onclick="openEmailSelector()">🎯 邮箱选择器</button>
           <button class="btn btn-ghost btn-sm" onclick="clearRecipients()">🗑 清空</button>
+          <button class="btn btn-ghost btn-sm" onclick="viewRecipients()">� 管理待发送</button>
           <div class="hint" style="margin:0;">Excel格式：A列=邮箱地址，B列=称呼（第1行为标题）</div>
         </div>
 
         <div id="recipientInfo" class="recipient-count" style="margin-top:10px;"></div>
+        <div class="hint" style="margin-top:4px;">系统一次最多可导入 <strong>1000</strong> 个收件邮箱</div>
         <div id="parseErrors" class="error-list"></div>
       </div>
 
@@ -470,10 +483,11 @@
         </div>
 
         <div style="display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin-bottom:16px;">
-          <label class="btn btn-ghost btn-sm" onclick="loadTemplate('formal')">📄 正式模板</label>
-          <label class="btn btn-ghost btn-sm" onclick="loadTemplate('friendly')">😊 友好模板</label>
-          <label class="btn btn-ghost btn-sm" onclick="loadTemplate('notification')">🔔 通知模板</label>
-          <div class="hint" style="margin:0;">选择模板后，只需修改其中的具体内容</div>
+          <label class="btn btn-ghost btn-sm" onclick="loadTemplate('formal')">📄 常用</label>
+          <label class="btn btn-ghost btn-sm" onclick="loadTemplate('friendly')">😊 问候</label>
+          <label class="btn btn-ghost btn-sm" onclick="loadTemplate('notification')">🔔 通知</label>
+          <button class="btn btn-primary btn-sm" onclick="createTemplate()">✏️ 创建模板</button>
+          <div class="hint" style="margin:0;">编辑器暂时只支持对模版中每一行的文字进行修改，跨行修改可能会影响邮件的排版与格式</div>
         </div>
 
         <div class="field">
@@ -746,6 +760,7 @@ function saveFormData() {
     intervalMin: document.getElementById('intervalMin').value,
     intervalMax: document.getElementById('intervalMax').value,
     maxRetries: document.getElementById('maxRetries').value,
+    batchSize: document.getElementById('batchSize').value,
     subject: document.getElementById('subject').value,
     body: localStorage.getItem('mailblast_body') || '',
     isHtml: document.getElementById('isHtml').checked,
@@ -765,6 +780,7 @@ function loadFormData() {
     document.getElementById('intervalMin').value = data.intervalMin || '3';
     document.getElementById('intervalMax').value = data.intervalMax || '8';
     document.getElementById('maxRetries').value = data.maxRetries || '2';
+    document.getElementById('batchSize').value = data.batchSize || '10';
     document.getElementById('subject').value = data.subject || '';
     document.getElementById('isHtml').checked = data.isHtml !== false;
     if (data.body) {
@@ -786,7 +802,7 @@ const quill = new Quill('#quillEditor', {
   placeholder: '亲爱的 %TO_NAME%，\n\n请在此输入邮件正文...',
   modules: {
     toolbar: [
-      [{ 'font': ['SimSun', 'KaiTi', 'Arial', 'Helvetica', 'Georgia', 'Courier New', 'monospace'] }],
+      [{ 'font': ['SimSun', 'KaiTi', 'TimesNewRoman', 'Arial', 'Helvetica', 'Georgia', 'Courier New', 'monospace'] }],
       [{ 'size': ['small', false, 'large', 'huge'] }],
       ['bold','italic','underline','strike'],
       [{ color:[] }, { background:[] }],
@@ -798,50 +814,620 @@ const quill = new Quill('#quillEditor', {
   }
 });
 
-// ─── 模板功能 ───────────────────────────────────────────────
-const TEMPLATES = {
-  formal: {
-    subject: "中国科学院科技战略咨询研究院科技动态快报（2026年第2期）",
-    body: `
-      <p style="font-family: SimSun, serif; font-size: 16px; line-height: 1.6;"><strong>%TO_NAME%</strong>：</p>
-      <p style="font-family: SimSun, serif; font-size: 16px; line-height: 1.6; margin-top: 12px;">中国科学院科技战略咨询研究院科技动态快报2026年第2期已经发布，请您查阅！欢迎您对这两份产品提出宝贵的意见和建议！</p>
-      <p style="font-family: SimSun, serif; font-size: 16px; line-height: 1.6; margin-top: 12px;">《科技前沿快报》2026年第2期要目：</p>
-      <p style="font-family: SimSun, serif; font-size: 16px; line-height: 1.6; margin-top: 6px;">标题1</p>
-      <p style="font-family: SimSun, serif; font-size: 16px; line-height: 1.6; margin-top: 12px;">《科技政策与咨询快报》2026年第2期要目：</p>
-      <p style="font-family: SimSun, serif; font-size: 16px; line-height: 1.6; margin-top: 6px;">标题1</p>
-      <p style="font-family: SimSun, serif; font-size: 16px; line-height: 1.6; margin-top: 18px;">祝身体健康，工作顺利！</p>
-      <p style="font-family: SimSun, serif; font-size: 16px; line-height: 1.6; margin-top: 24px; text-align: right;">中国科学院科技战略咨询研究院</p>
-      <p style="font-family: SimSun, serif; font-size: 16px; line-height: 1.6; text-align: right;">网址：www.casisd.cn</p>
-      <p style="font-family: SimSun, serif; font-size: 16px; line-height: 1.6; text-align: right;">电话：010-59358510</p>
-      <p style="font-family: SimSun, serif; font-size: 16px; line-height: 1.6; text-align: right;">Email：publications@casisd.cn</p>
-    `
-  },
-  friendly: {
-    subject: "友好问候",
-    body: `
-      <p style="font-family: KaiTi, cursive; font-size: 16px; line-height: 1.6;">亲爱的 %TO_NAME%：</p>
-      <p style="font-family: KaiTi, cursive; font-size: 16px; line-height: 1.6; margin-top: 20px;">你好！</p>
-      <p style="font-family: KaiTi, cursive; font-size: 16px; line-height: 1.6; margin-top: 15px;">最近怎么样？这里是邮件的主要内容，轻松友好的语气。</p>
-      <p style="font-family: KaiTi, cursive; font-size: 16px; line-height: 1.6; margin-top: 15px;">期待你的回复！</p>
-      <p style="font-family: KaiTi, cursive; font-size: 16px; line-height: 1.6; margin-top: 30px;">祝好</p>
-      <p style="font-family: KaiTi, cursive; font-size: 16px; line-height: 1.6; margin-top: 10px;">朋友</p>
-      <p style="font-family: KaiTi, cursive; font-size: 16px; line-height: 1.6; margin-top: 20px;">${new Date().toLocaleDateString()}</p>
-    `
-  },
-  notification: {
-    subject: "重要通知",
-    body: `
-      <p style="font-family: Arial, sans-serif; font-size: 15px; line-height: 1.5;">尊敬的 %TO_NAME%：</p>
-      <p style="font-family: Arial, sans-serif; font-size: 15px; line-height: 1.5; margin-top: 20px;">这是一条重要通知，请仔细阅读。</p>
-      <p style="font-family: Arial, sans-serif; font-size: 15px; line-height: 1.5; margin-top: 15px; font-weight: bold;">通知内容：</p>
-      <p style="font-family: Arial, sans-serif; font-size: 15px; line-height: 1.5; margin-top: 10px;">这里是通知的具体内容，请根据实际情况修改。</p>
-      <p style="font-family: Arial, sans-serif; font-size: 15px; line-height: 1.5; margin-top: 20px;">如有疑问，请联系我们。</p>
-      <p style="font-family: Arial, sans-serif; font-size: 15px; line-height: 1.5; margin-top: 30px;">此致</p>
-      <p style="font-family: Arial, sans-serif; font-size: 15px; line-height: 1.5; margin-top: 10px;">通知方</p>
-      <p style="font-family: Arial, sans-serif; font-size: 15px; line-height: 1.5; margin-top: 20px;">${new Date().toLocaleDateString()}</p>
-    `
+// ─── 常用邮箱管理 ───────────────────────────────────────────
+let commonEmails = [];
+const COMMON_EMAILS_STORAGE_KEY = 'mailblast_common_emails';
+
+// 加载常用邮箱
+function loadCommonEmails() {
+  const saved = localStorage.getItem(COMMON_EMAILS_STORAGE_KEY);
+  if (saved) {
+    try {
+      commonEmails = JSON.parse(saved);
+    } catch (e) {
+      console.error('加载常用邮箱失败:', e);
+      commonEmails = [];
+    }
   }
-};
+}
+
+// 保存常用邮箱
+function saveCommonEmails() {
+  localStorage.setItem(COMMON_EMAILS_STORAGE_KEY, JSON.stringify(commonEmails));
+}
+
+// ─── 邮箱选择器功能 ───────────────────────────────────────────
+let emailSelectorPage = 1;
+const emailsPerPage = 100;
+let emailSelectorSearch = '';  // 跨页检索关键词
+
+function openEmailSelector() {
+  loadCommonEmails();
+  emailSelectorSearch = '';
+  emailSelectorPage = 1;
+
+  if (commonEmails.length === 0) {
+    // 显示导入常用邮箱的弹窗
+    showImportCommonEmailsDialog();
+    return;
+  }
+
+  renderEmailSelector();
+}
+
+// 获取过滤后的邮箱列表（根据搜索关键词，携带原始索引）
+function getFilteredEmails() {
+  if (!emailSelectorSearch) return commonEmails.map((e, i) => ({...e, _idx: i}));
+  const kw = emailSelectorSearch.toLowerCase();
+  return commonEmails
+    .map((e, i) => ({...e, _idx: i}))
+    .filter(e =>
+      e.email.toLowerCase().includes(kw) ||
+      (e.name || '').toLowerCase().includes(kw)
+    );
+}
+
+function showImportCommonEmailsDialog() {
+  let content = `
+    <div style="margin-bottom: 16px;">
+      <div style="margin-bottom: 16px;">
+        <h3 style="margin-bottom: 12px; font-size: 14px;">📥 导入常用邮箱</h3>
+        <p style="font-size: 12px; color: var(--muted); margin-bottom: 12px;">
+          您还没有导入常用邮箱。请选择Excel文件导入您的常用邮箱列表。
+        </p>
+        <label class="btn btn-ghost btn-sm" style="cursor:pointer;">
+          📂 选择Excel文件
+          <input type="file" id="commonEmailsExcelInput" accept=".xlsx,.xls" style="display:none" onchange="importCommonEmailsFromExcel(this)">
+        </label>
+        <div class="hint" style="margin-top: 8px;">格式：A列=邮箱地址，B列=称呼（第1行为标题）</div>
+      </div>
+    </div>
+  `;
+  
+  // 创建弹窗
+  const dialog = document.createElement('div');
+  dialog.className = 'dialog';
+  dialog.style.cssText = `
+    position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+    background: rgba(0,0,0,0.5); display: flex; align-items: center; justify-content: center;
+    z-index: 9999;
+  `;
+  
+  const dialogContent = document.createElement('div');
+  dialogContent.style.cssText = `
+    background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+    padding: 24px; max-width: 600px; max-height: 80vh; overflow-y: auto;
+  `;
+  
+  const dialogHeader = document.createElement('div');
+  dialogHeader.style.cssText = `
+    display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;
+  `;
+  dialogHeader.innerHTML = `
+    <h2 style="margin:0; font-size:16px;">🎯 邮箱选择器</h2>
+    <button onclick="this.closest('.dialog').remove()" 
+            style="background: none; border: none; font-size: 20px; cursor: pointer;">×</button>
+  `;
+  
+  const dialogBody = document.createElement('div');
+  dialogBody.innerHTML = content;
+  
+  dialogContent.appendChild(dialogHeader);
+  dialogContent.appendChild(dialogBody);
+  dialog.appendChild(dialogContent);
+  
+  document.body.appendChild(dialog);
+}
+
+async function importCommonEmailsFromExcel(input) {
+  if (!input.files[0]) return;
+  
+  const fd = new FormData();
+  fd.append('file', input.files[0]);
+  
+  try {
+    const r = await fetch('/api/parse-excel', { method: 'POST', body: fd });
+    const d = await r.json();
+    
+    if (!d.success) {
+      toast(d.msg, 'err');
+      return;
+    }
+    
+    commonEmails = d.recipients;
+    saveCommonEmails();
+    
+    document.querySelector('.dialog').remove();
+    toast(`成功导入 ${commonEmails.length} 个常用邮箱`, 'ok');
+    renderEmailSelector();
+    
+  } catch (e) {
+    toast('导入失败：' + e.message, 'err');
+  } finally {
+    input.value = '';
+  }
+}
+
+function renderEmailSelector() {
+  const filtered = getFilteredEmails();
+  const totalPages = Math.max(1, Math.ceil(filtered.length / emailsPerPage));
+  if (emailSelectorPage > totalPages) emailSelectorPage = totalPages;
+  const startIndex = (emailSelectorPage - 1) * emailsPerPage;
+  const endIndex = startIndex + emailsPerPage;
+  const currentPageEmails = filtered.slice(startIndex, endIndex);
+
+  const searchHint = emailSelectorSearch
+    ? `（筛选结果：${filtered.length} / ${commonEmails.length}）`
+    : `共 ${commonEmails.length} 个邮箱`;
+
+  let content = `
+    <div style="margin-bottom: 16px;">
+      <!-- 跨页搜索框 -->
+      <div style="display: flex; gap: 8px; margin-bottom: 12px;">
+        <input type="text" id="emailSearchInput" value="${emailSelectorSearch}" placeholder="🔍 搜索邮箱或称呼（跨页检索）" onkeydown="if(event.key==='Enter')onEmailSearchBtn()"
+          style="flex: 1; padding: 8px 12px; border: 1px solid var(--border); border-radius: 6px; font-size: 13px; box-sizing: border-box;">
+        <button onclick="onEmailSearchBtn()" class="btn btn-primary btn-sm">🔍 搜索</button>
+      </div>
+
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+        <div style="display: flex; align-items: center; gap: 8px;">
+          <input type="checkbox" id="selectAllEmails" onchange="toggleSelectAll(this)" style="width: 16px; height: 16px;">
+          <label for="selectAllEmails" style="font-size: 12px; color: var(--muted); cursor: pointer;">全选当前页</label>
+        </div>
+        <div style="font-size: 12px; color: var(--muted);">
+          ${emailSelectorSearch ? `第 ${emailSelectorPage} 页 / 共 ${totalPages} 页 · ${searchHint}` : `第 ${emailSelectorPage} 页 / 共 ${totalPages} 页 · ${searchHint}`}
+        </div>
+      </div>
+
+      <div style="margin-bottom: 12px; padding: 12px; background: var(--surface2); border-radius: 8px;">
+        <div style="font-size: 12px; color: var(--muted); margin-bottom: 8px;">✏️ 添加单个邮箱</div>
+        <div style="display: flex; gap: 8px; align-items: center;">
+          <input type="email" id="addEmailInput" placeholder="邮箱地址" style="flex: 1; padding: 6px 10px; border: 1px solid var(--border); border-radius: 6px; font-size: 12px;">
+          <input type="text" id="addNameInput" placeholder="称呼（可选）" style="width: 120px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 6px; font-size: 12px;">
+          <button onclick="addSingleEmail()" class="btn btn-primary btn-sm">➕ 添加</button>
+        </div>
+      </div>
+      
+      <div style="max-height: 400px; overflow-y: auto; border: 1px solid var(--border); border-radius: 8px;">
+        <table style="width: 100%; border-collapse: collapse; font-size: 12px; font-family: var(--mono);">
+          <thead style="position: sticky; top: 0; background: var(--surface2);">
+            <tr>
+              <th style="padding: 8px; text-align: left; border-bottom: 1px solid var(--border); width: 40px;">选择</th>
+              <th style="padding: 8px; text-align: left; border-bottom: 1px solid var(--border);">邮箱地址</th>
+              <th style="padding: 8px; text-align: left; border-bottom: 1px solid var(--border);">称呼</th>
+              <th style="padding: 8px; text-align: center; border-bottom: 1px solid var(--border); width: 80px;">操作</th>
+            </tr>
+          </thead>
+          <tbody>
+  `;
+
+  if (currentPageEmails.length === 0) {
+    content += `<tr><td colspan="4" style="padding: 24px; text-align: center; color: var(--muted);">未找到匹配的邮箱</td></tr>`;
+  }
+
+  currentPageEmails.forEach((email, index) => {
+    const actualIndex = email._idx;
+    content += `
+      <tr style="border-bottom: 1px solid var(--border);" id="row_${actualIndex}">
+        <td style="padding: 8px;">
+          <input type="checkbox" id="email_${actualIndex}" value="${actualIndex}" style="width: 14px; height: 14px;">
+        </td>
+        <td style="padding: 8px;" id="email_cell_${actualIndex}">${email.email}</td>
+        <td style="padding: 8px;" id="name_cell_${actualIndex}">${email.name}</td>
+        <td style="padding: 8px; text-align: center;">
+          <button onclick="editEmailRow(${actualIndex})" style="background: none; border: none; color: var(--accent); cursor: pointer; font-size: 14px;" title="编辑">✏️</button>
+          <button onclick="deleteEmail(${actualIndex})" style="background: none; border: none; color: var(--danger); cursor: pointer; font-size: 14px;" title="删除">🗑️</button>
+        </td>
+      </tr>
+    `;
+  });
+  
+  content += `
+          </tbody>
+        </table>
+      </div>
+      
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 12px;">
+        <div style="display: flex; gap: 8px;">
+          <button onclick="importSelectedEmails()" class="btn btn-primary btn-sm">🎯 导入选中邮箱</button>
+          <button onclick="deleteSelectedEmails()" class="btn btn-danger btn-sm">🗑️ 删除选中邮箱</button>
+          <button onclick="showImportCommonEmailsDialog()" class="btn btn-ghost btn-sm">📥 导入常用邮箱</button>
+        </div>
+        <div style="display: flex; gap: 6px;">
+          <button onclick="changeEmailPage(${emailSelectorPage - 1})" class="btn btn-ghost btn-sm" ${emailSelectorPage === 1 ? 'disabled' : ''}>← 上一页</button>
+          <button onclick="changeEmailPage(${emailSelectorPage + 1})" class="btn btn-ghost btn-sm" ${emailSelectorPage >= totalPages ? 'disabled' : ''}>下一页 →</button>
+        </div>
+      </div>
+
+      <!-- 🤖 智能指令输入框 -->
+      <div style="margin-top: 16px; padding: 14px; background: var(--surface2); border-radius: 10px; border: 1px solid var(--accent);">
+        <div style="font-size: 13px; color: var(--accent); margin-bottom: 8px; font-weight: 600;">🤖 智能指令</div>
+        <div style="font-size: 11px; color: var(--muted); margin-bottom: 8px;">
+          用自然语言操作邮箱列表，例如：<br>
+          "删掉小红" · "删除 zhang@example.com" · "增加张三，邮箱 zhang@example.com" · "把小红的邮箱改成 hong@new.com" · "把小红改名为小明"
+        </div>
+        <div style="display: flex; gap: 8px; align-items: center;">
+          <input type="text" id="aiCmdInput" placeholder="输入指令，如：删掉小红的邮箱" onkeydown="if(event.key==='Enter')execAiCmd()"
+            style="flex: 1; padding: 8px 12px; border: 1px solid var(--border); border-radius: 6px; font-size: 13px; box-sizing: border-box;">
+          <button onclick="execAiCmd()" class="btn btn-primary btn-sm" style="white-space: nowrap;">⚡ 执行</button>
+        </div>
+        <div id="aiCmdResult" style="margin-top: 8px; font-size: 12px;"></div>
+      </div>
+    </div>
+  `;
+  
+  // 创建弹窗
+  const dialog = document.createElement('div');
+  dialog.className = 'dialog';
+  dialog.style.cssText = `
+    position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+    background: rgba(0,0,0,0.5); display: flex; align-items: center; justify-content: center;
+    z-index: 9999;
+  `;
+  
+  const dialogContent = document.createElement('div');
+  dialogContent.style.cssText = `
+    background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+    padding: 24px; max-width: 800px; max-height: 80vh; overflow-y: auto;
+  `;
+  
+  const dialogHeader = document.createElement('div');
+  dialogHeader.style.cssText = `
+    display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;
+  `;
+  dialogHeader.innerHTML = `
+    <h2 style="margin:0; font-size:16px;">🎯 邮箱选择器 (共 ${commonEmails.length} 个邮箱${emailSelectorSearch ? ' · 筛选 ' + getFilteredEmails().length + ' 个' : ''})</h2>
+    <button onclick="this.closest('.dialog').remove()" 
+            style="background: none; border: none; font-size: 20px; cursor: pointer;">×</button>
+  `;
+  
+  const dialogBody = document.createElement('div');
+  dialogBody.innerHTML = content;
+  
+  dialogContent.appendChild(dialogHeader);
+  dialogContent.appendChild(dialogBody);
+  dialog.appendChild(dialogContent);
+  
+  document.body.appendChild(dialog);
+}
+
+function toggleSelectAll(checkbox) {
+  const checkboxes = document.querySelectorAll('[id^="email_"]');
+  checkboxes.forEach(cb => {
+    cb.checked = checkbox.checked;
+  });
+}
+
+function changeEmailPage(page) {
+  const filtered = getFilteredEmails();
+  const totalPages = Math.max(1, Math.ceil(filtered.length / emailsPerPage));
+  if (page < 1 || page > totalPages) return;
+
+  emailSelectorPage = page;
+  document.querySelector('.dialog').remove();
+  renderEmailSelector();
+}
+
+// 跨页搜索 - 点击按钮触发
+function onEmailSearchBtn() {
+  const input = document.getElementById('emailSearchInput');
+  emailSelectorSearch = input ? input.value.trim() : '';
+  emailSelectorPage = 1;
+  document.querySelector('.dialog').remove();
+  renderEmailSelector();
+}
+
+// ─── 邮箱选择器：行内编辑 ──────────────────────────────────
+function editEmailRow(index) {
+  const emailCell = document.getElementById(`email_cell_${index}`);
+  const nameCell = document.getElementById(`name_cell_${index}`);
+  if (!emailCell || !nameCell) return;
+  const email = commonEmails[index].email;
+  const name = commonEmails[index].name || '';
+  emailCell.innerHTML = `<input type="email" id="edit_email_${index}" value="${email}" style="width:100%; padding:4px 6px; border:1px solid var(--accent); border-radius:4px; font-size:12px; box-sizing:border-box;">`;
+  nameCell.innerHTML = `<input type="text" id="edit_name_${index}" value="${name}" style="width:100%; padding:4px 6px; border:1px solid var(--accent); border-radius:4px; font-size:12px; box-sizing:border-box;">`;
+  // 替换操作按钮
+  const actionCell = emailCell.parentElement.querySelector('td:last-child');
+  actionCell.innerHTML = `
+    <button onclick="saveEmailEdit(${index})" style="background:none; border:none; color:var(--success); cursor:pointer; font-size:14px;" title="保存">✅</button>
+    <button onclick="cancelEmailEdit(${index})" style="background:none; border:none; color:var(--muted); cursor:pointer; font-size:14px;" title="取消">❌</button>
+  `;
+  document.getElementById(`edit_email_${index}`).focus();
+}
+
+function cancelEmailEdit(index) {
+  document.querySelector('.dialog').remove();
+  renderEmailSelector();
+}
+
+function saveEmailEdit(index) {
+  const newEmail = document.getElementById(`edit_email_${index}`).value.trim();
+  const newName = document.getElementById(`edit_name_${index}`).value.trim();
+  if (!newEmail) { toast('邮箱地址不能为空', 'err'); return; }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(newEmail)) { toast('邮箱格式无效', 'err'); return; }
+  // 检查重复（排除自身）
+  const dup = commonEmails.findIndex((e, i) => i !== index && e.email === newEmail);
+  if (dup !== -1) { toast('该邮箱已存在（第' + (dup + 1) + '条）', 'warn'); return; }
+  commonEmails[index].email = newEmail;
+  commonEmails[index].name = newName || newEmail;
+  saveCommonEmails();
+  document.querySelector('.dialog').remove();
+  renderEmailSelector();
+  toast('修改成功', 'ok');
+}
+
+// ─── 🤖 智能指令解析器 ──────────────────────────────────────
+function execAiCmd() {
+  const inputEl = document.getElementById('aiCmdInput');
+  const resultEl = document.getElementById('aiCmdResult');
+  if (!inputEl) return;
+  const raw = inputEl.value.trim();
+  if (!raw) { resultEl.innerHTML = '<span style="color:var(--muted);">请输入指令</span>'; return; }
+
+  const cmd = raw.toLowerCase();
+  let result = '';
+
+  // ── 删除指令 ──
+  if (/(删|去|移|remove|delete)/.test(cmd)) {
+    // 尝试提取邮箱
+    const emailMatch = raw.match(/[\w.+-]+@[\w.-]+\.\w+/);
+    if (emailMatch) {
+      const email = emailMatch[0];
+      const idx = commonEmails.findIndex(e => e.email.toLowerCase() === email.toLowerCase());
+      if (idx !== -1) {
+        const name = commonEmails[idx].name;
+        commonEmails.splice(idx, 1);
+        saveCommonEmails();
+        result = `✅ 已删除：${name} (${email})`;
+      } else {
+        result = `❌ 未找到邮箱 "${email}"`;
+      }
+    } else {
+      // 按姓名匹配（支持"删掉邱名慧的邮箱"等）
+      const nameMatch = raw.replace(/.*(删|去|移).*/, '').replace(/的邮箱|的联系方式|邮箱|联系|方式/g, '').trim();
+      const searchName = nameMatch || raw.replace(/^(删掉|删除|删|去掉|去除|移除|移|)/, '').replace(/的邮箱.*$/, '').trim();
+      if (searchName) {
+        // 模糊匹配
+        const matched = commonEmails.filter(e => (e.name || '').includes(searchName) || searchName.includes(e.name || ''));
+        if (matched.length === 1) {
+          const idx = commonEmails.indexOf(matched[0]);
+          commonEmails.splice(idx, 1);
+          saveCommonEmails();
+          result = `✅ 已删除：${matched[0].name} (${matched[0].email})`;
+        } else if (matched.length > 1) {
+          result = `❌ 找到 ${matched.length} 个匹配：${matched.map(m => m.name).join('、')}，请用邮箱精确删除`;
+        } else {
+          result = `❌ 未找到姓名包含 "${searchName}" 的联系人`;
+        }
+      } else {
+        result = '❌ 无法识别要删除的对象，请指定姓名或邮箱';
+      }
+    }
+  }
+  // ── 增加指令 ──
+  else if (/(增|加|添|新增|add|new)/.test(cmd)) {
+    const emailMatch = raw.match(/[\w.+-]+@[\w.-]+\.\w+/);
+    if (!emailMatch) {
+      result = '❌ 未检测到邮箱地址，请包含邮箱如：增加张三，邮箱 zhang@example.com';
+    } else {
+      const email = emailMatch[0];
+      // 检查是否已存在
+      if (commonEmails.find(e => e.email.toLowerCase() === email.toLowerCase())) {
+        result = `⚠️ 邮箱 ${email} 已存在`;
+      } else {
+        // 提取姓名：取"增加"/"新增"等后面的文字，到逗号或邮箱前
+        let name = raw
+          .replace(/[\w.+-]+@[\w.-]+\.\w+/, '')  // 去掉邮箱
+          .replace(/.*(增|加|添|新增|new|add)/, '') // 去掉指令词
+          .replace(/[,，邮箱为:,，\s]+/g, ' ')        // 分隔符变空格
+          .replace(/邮箱/g, '')
+          .trim();
+        if (!name) name = email;
+        commonEmails.push({ email, name });
+        saveCommonEmails();
+        result = `✅ 已添加：${name} (${email})`;
+        // 跳到最后一页
+        emailSelectorPage = Math.max(1, Math.ceil(getFilteredEmails().length / emailsPerPage));
+      }
+    }
+  }
+  // ── 修改指令 ──
+  else if (/(改|换|修改|更|update|change|rename)/.test(cmd)) {
+    const emailMatch = raw.match(/[\w.+-]+@[\w.-]+\.\w+/g);
+    // 情况1：改邮箱 "把小红的邮箱改成 hong@new.com"
+    if (emailMatch && emailMatch.length >= 1 && /(邮箱|email)/.test(cmd) && /(改|换|更)/.test(cmd)) {
+      const newEmail = emailMatch[emailMatch.length - 1];
+      // 提取姓名
+      const namePart = raw.replace(/[\w.+-]+@[\w.-]+\.\w+/g, '')
+        .replace(/.*(把|让|将|请)/, '')
+        .replace(/的?邮箱.*/, '')
+        .replace(/改成?|换成?|更改为?/g, '')
+        .trim();
+      const matched = commonEmails.filter(e => (e.name || '').includes(namePart) || namePart.includes(e.name || ''));
+      if (matched.length === 1) {
+        const idx = commonEmails.indexOf(matched[0]);
+        commonEmails[idx].email = newEmail;
+        saveCommonEmails();
+        result = `✅ 已修改：${matched[0].name} 的邮箱改为 ${newEmail}`;
+      } else if (matched.length > 1) {
+        result = `❌ 找到 ${matched.length} 个匹配，请用更精确的姓名`;
+      } else {
+        result = `❌ 未找到 "${namePart}"`;
+      }
+    }
+    // 情况2：改姓名 "把小红改名为小明" / "把小红的称呼改成小明"
+    else {
+      const m = raw.match(/(?:把|将|让)?(.+?)(?:的?称呼|的?名字|的?姓名)?(?:改成?|换成?|改为|更名为|改名|重命名)(.+)$/);
+      if (m) {
+        const oldName = m[1].replace(/^(请|帮|我)/, '').trim();
+        const newName = m[2].trim();
+        const matched = commonEmails.filter(e => (e.name || '').includes(oldName) || oldName.includes(e.name || ''));
+        if (matched.length === 1) {
+          const idx = commonEmails.indexOf(matched[0]);
+          commonEmails[idx].name = newName;
+          saveCommonEmails();
+          result = `✅ 已改名：${oldName} → ${newName}（邮箱 ${matched[0].email}）`;
+        } else if (matched.length > 1) {
+          result = `❌ 找到 ${matched.length} 个匹配，请用更精确的姓名`;
+        } else {
+          result = `❌ 未找到 "${oldName}"`;
+        }
+      } else {
+        result = '❌ 无法解析修改指令，请用格式：把XX改成YY';
+      }
+    }
+  }
+  // ── 查找指令 ──
+  else if (/(查|找|搜|search|find|lookup)/.test(cmd)) {
+    const emailMatch = raw.match(/[\w.+-]+@[\w.-]+\.\w+/);
+    if (emailMatch) {
+      const matched = commonEmails.filter(e => e.email.toLowerCase() === emailMatch[0].toLowerCase());
+      result = matched.length ? `🔍 找到：${matched[0].name} (${matched[0].email})` : `❌ 未找到 ${emailMatch[0]}`;
+    } else {
+      const kw = raw.replace(/.*(查|找|搜).*/, '').trim();
+      if (kw) {
+        const matched = commonEmails.filter(e => (e.name || '').includes(kw) || (e.email || '').includes(kw));
+        if (matched.length === 0) result = `❌ 未找到包含 "${kw}" 的联系人`;
+        else result = `🔍 找到 ${matched.length} 个：` + matched.map(m => `${m.name}(${m.email})`).join('、');
+      }
+    }
+  }
+  else {
+    result = '❌ 无法识别指令。支持：删除、增加、修改、查找';
+  }
+
+  resultEl.innerHTML = result;
+
+  if (result.startsWith('✅')) {
+    saveCommonEmails();
+    document.querySelector('.dialog').remove();
+    renderEmailSelector();
+    toast(result, 'ok');
+  } else if (result.startsWith('⚠️')) {
+    toast(result, 'warn');
+  }
+}
+
+function importSelectedEmails() {
+  const checkboxes = document.querySelectorAll('[id^="email_"]:checked');
+  if (checkboxes.length === 0) {
+    toast('请选择邮箱', 'warn');
+    return;
+  }
+  
+  const selectedEmails = Array.from(checkboxes).map(cb => {
+    const index = parseInt(cb.value);
+    return commonEmails[index];
+  });
+  
+  // 检查重复邮箱
+  const existingEmails = recipients.map(r => r.email);
+  const newEmails = selectedEmails.filter(e => !existingEmails.includes(e.email));
+  
+  if (newEmails.length === 0) {
+    toast('所选邮箱已在收件人列表中', 'warn');
+    return;
+  }
+  
+  recipients.push(...newEmails);
+  updateRecipientUI(recipients.length, []);
+  
+  document.querySelector('.dialog').remove();
+  toast(`成功导入 ${newEmails.length} 个邮箱`, 'ok');
+}
+
+function deleteEmail(index) {
+  if (confirm(`确定要删除 "${commonEmails[index].name} (${commonEmails[index].email})" 吗？`)) {
+    commonEmails.splice(index, 1);
+    saveCommonEmails();
+
+    if (commonEmails.length === 0) {
+      document.querySelector('.dialog').remove();
+      showImportCommonEmailsDialog();
+    } else {
+      const totalPages = Math.max(1, Math.ceil(getFilteredEmails().length / emailsPerPage));
+      if (emailSelectorPage > totalPages) emailSelectorPage = totalPages;
+      document.querySelector('.dialog').remove();
+      renderEmailSelector();
+    }
+    toast('删除成功', 'ok');
+  }
+}
+
+function deleteSelectedEmails() {
+  const checkboxes = document.querySelectorAll('[id^="email_"]:checked');
+  if (checkboxes.length === 0) {
+    toast('请选择要删除的邮箱', 'warn');
+    return;
+  }
+  
+  const selectedIndices = Array.from(checkboxes).map(cb => parseInt(cb.value)).sort((a, b) => b - a);
+  
+  if (confirm(`确定要删除选中的 ${selectedIndices.length} 个邮箱吗？`)) {
+    selectedIndices.forEach(index => {
+      commonEmails.splice(index, 1);
+    });
+    saveCommonEmails();
+    
+    if (commonEmails.length === 0) {
+      document.querySelector('.dialog').remove();
+      showImportCommonEmailsDialog();
+    } else {
+      const totalPages = Math.max(1, Math.ceil(getFilteredEmails().length / emailsPerPage));
+      if (emailSelectorPage > totalPages) emailSelectorPage = totalPages;
+      document.querySelector('.dialog').remove();
+      renderEmailSelector();
+    }
+    toast(`成功删除 ${selectedIndices.length} 个邮箱`, 'ok');
+  }
+}
+
+function addSingleEmail() {
+  const emailInput = document.getElementById('addEmailInput');
+  const nameInput = document.getElementById('addNameInput');
+  
+  const email = emailInput.value.trim();
+  const name = nameInput.value.trim();
+  
+  if (!email) {
+    toast('请输入邮箱地址', 'warn');
+    return;
+  }
+  
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    toast('请输入有效的邮箱地址', 'err');
+    return;
+  }
+  
+  const existingEmail = commonEmails.find(e => e.email === email);
+  if (existingEmail) {
+    toast('该邮箱已存在', 'warn');
+    return;
+  }
+  
+  commonEmails.push({ email, name: name || email });
+  saveCommonEmails();
+  
+  emailInput.value = '';
+  nameInput.value = '';
+  
+  const totalPages = Math.max(1, Math.ceil(getFilteredEmails().length / emailsPerPage));
+  emailSelectorPage = totalPages;
+
+  document.querySelector('.dialog').remove();
+  renderEmailSelector();
+  toast('添加成功', 'ok');
+}
+
+// ─── 模板功能 ───────────────────────────────────────────────
+// 模板从外部文件加载（static/templates/）：
+// - formal.js: 自用正式模板
+// - examples.js: 示例模板（友好、通知）
+// 如果 formal.js 不存在，仅使用示例模板
+const TEMPLATES = {};
+if (typeof TEMPLATE_formal !== 'undefined')     TEMPLATES.formal     = TEMPLATE_formal;
+if (typeof TEMPLATE_friendly !== 'undefined')  TEMPLATES.friendly   = TEMPLATE_friendly;
+if (typeof TEMPLATE_notification !== 'undefined') TEMPLATES.notification = TEMPLATE_notification;
 
 function loadTemplate(templateName) {
   const template = TEMPLATES[templateName];
@@ -986,6 +1572,7 @@ function getSmtpCfg() {
     interval_min:    parseFloat(document.getElementById('intervalMin').value) || 3,
     interval_max:    parseFloat(document.getElementById('intervalMax').value) || 8,
     max_retries:     parseInt(document.getElementById('maxRetries').value) || 2,
+    batch_size:      parseInt(document.getElementById('batchSize').value) || 10,
   };
 }
 
@@ -1030,6 +1617,361 @@ function renderCustomVars() {
       </div>`;
   });
 }
+
+// ─── 配置保存与加载 ─────────────────────────────────────────
+function saveConfig() {
+  const cfg = getSmtpCfg();
+  localStorage.setItem('mailblast_smtp_config', JSON.stringify(cfg));
+  toast('配置已保存', 'ok');
+}
+
+function loadConfig() {
+  const saved = localStorage.getItem('mailblast_smtp_config');
+  if (!saved) {
+    toast('没有保存的配置', 'warn');
+    return;
+  }
+  try {
+    const cfg = JSON.parse(saved);
+    document.getElementById('displayEmail').value = cfg.display_email || '';
+    document.getElementById('senderName').value = cfg.sender_name || '';
+    document.getElementById('senderEmail').value = cfg.sender_email || '';
+    document.getElementById('senderPassword').value = cfg.sender_password || '';
+    document.getElementById('smtpHost').value = cfg.smtp_host || '';
+    document.getElementById('smtpPort').value = cfg.smtp_port || 587;
+    document.getElementById('intervalMin').value = cfg.interval_min || 3;
+    document.getElementById('intervalMax').value = cfg.interval_max || 8;
+    document.getElementById('maxRetries').value = cfg.max_retries || 2;
+    toast('配置已加载', 'ok');
+  } catch (e) {
+    console.error('加载配置失败:', e);
+    toast('加载配置失败', 'err');
+  }
+}
+
+// ─── 创建模板 ───────────────────────────────────────────────
+function createTemplate() {
+  const html = quill.root.innerHTML;
+  const subject = document.getElementById('subject').value;
+  
+  const templateName = prompt('请输入模板名称:');
+  if (!templateName) return;
+  
+  // 保存到本地存储
+  const templates = JSON.parse(localStorage.getItem('mailblast_templates') || '{}');
+  templates[templateName] = { subject, body: html };
+  localStorage.setItem('mailblast_templates', JSON.stringify(templates));
+  
+  toast(`模板 "${templateName}" 已创建`, 'ok');
+  
+  // 显示HTML编辑器
+  if (confirm('是否直接编辑HTML代码？')) {
+    const htmlCode = prompt('请输入HTML代码:', html);
+    if (htmlCode) {
+      quill.root.innerHTML = htmlCode;
+      saveBody();
+    }
+  }
+}
+
+// ─── 待发送邮箱管理面板（增删改查校对）─────────────────────────
+let recipientPanelPage = 1;
+const recipientPanelPerPage = 100;
+let recipientPanelSearch = '';
+let recipientPanelEditingIndex = -1; // 正在编辑的收件人索引（全局）
+
+function viewRecipients() {
+  if (recipients.length === 0) {
+    toast('暂无收件人', 'warn');
+    return;
+  }
+  recipientPanelPage = 1;
+  recipientPanelSearch = '';
+  recipientPanelEditingIndex = -1;
+  renderRecipientPanel();
+}
+
+function getFilteredRecipients() {
+  if (!recipientPanelSearch) return recipients.map((r, i) => ({...r, _idx: i}));
+  const kw = recipientPanelSearch.toLowerCase();
+  return recipients
+    .map((r, i) => ({...r, _idx: i}))
+    .filter(r =>
+      r.email.toLowerCase().includes(kw) ||
+      (r.name || '').toLowerCase().includes(kw)
+    );
+}
+
+function renderRecipientPanel() {
+  const filtered = getFilteredRecipients();
+  const totalPages = Math.max(1, Math.ceil(filtered.length / recipientPanelPerPage));
+  if (recipientPanelPage > totalPages) recipientPanelPage = totalPages;
+  const startIndex = (recipientPanelPage - 1) * recipientPanelPerPage;
+  const endIndex = startIndex + recipientPanelPerPage;
+  const currentPageItems = filtered.slice(startIndex, endIndex);
+
+  let content = `
+    <div style="margin-bottom: 16px;">
+      <!-- 添加单个收件人 -->
+      <div style="margin-bottom: 12px; padding: 12px; background: var(--surface2); border-radius: 8px;">
+        <div style="font-size: 12px; color: var(--muted); margin-bottom: 8px;">➕ 添加待发送收件人</div>
+        <div style="display: flex; gap: 8px; align-items: center;">
+          <input type="email" id="rcptAddEmail" placeholder="邮箱地址" style="flex:1; padding:6px 10px; border:1px solid var(--border); border-radius:6px; font-size:12px;">
+          <input type="text" id="rcptAddName" placeholder="称呼（可选）" style="width:120px; padding:6px 10px; border:1px solid var(--border); border-radius:6px; font-size:12px;">
+          <button onclick="rcptAddSingle()" class="btn btn-primary btn-sm">➕ 添加</button>
+        </div>
+      </div>
+
+      <!-- 搜索框 -->
+      <div style="display: flex; gap: 8px; margin-bottom: 12px;">
+        <input type="text" id="rcptSearch" value="${recipientPanelSearch}" placeholder="🔍 搜索邮箱或称呼（跨页检索）" onkeydown="if(event.key==='Enter')onRcptSearchBtn()"
+          style="flex: 1; padding: 8px 12px; border: 1px solid var(--border); border-radius: 6px; font-size: 13px; box-sizing: border-box;">
+        <button onclick="onRcptSearchBtn()" class="btn btn-primary btn-sm">🔍 搜索</button>
+      </div>
+
+      <!-- 工具栏 -->
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+        <div style="display:flex; gap:8px;">
+          <button onclick="rcptValidateAll()" class="btn btn-ghost btn-sm">✔️ 校对全部</button>
+          <button onclick="rcptRemoveDuplicates()" class="btn btn-ghost btn-sm">🔀 去重</button>
+        </div>
+        <div style="font-size:12px; color:var(--muted);">
+          ${recipientPanelSearch ? `筛选 ${filtered.length} / ${recipients.length} 条` : `共 ${recipients.length} 条`}
+          · 第 ${recipientPanelPage}/${totalPages} 页
+        </div>
+      </div>
+
+      <!-- 收件人表格 -->
+      <div style="max-height:400px; overflow-y:auto; border:1px solid var(--border); border-radius:8px;">
+        <table style="width:100%; border-collapse:collapse; font-size:12px; font-family:var(--mono);">
+          <thead style="position:sticky; top:0; background:var(--surface2);">
+            <tr>
+              <th style="padding:8px; text-align:left; border-bottom:1px solid var(--border); width:40px;">序号</th>
+              <th style="padding:8px; text-align:left; border-bottom:1px solid var(--border);">邮箱地址</th>
+              <th style="padding:8px; text-align:left; border-bottom:1px solid var(--border);">称呼</th>
+              <th style="padding:8px; text-align:center; border-bottom:1px solid var(--border); width:80px;">操作</th>
+            </tr>
+          </thead>
+          <tbody>
+  `;
+
+  if (currentPageItems.length === 0) {
+    content += `<tr><td colspan="4" style="padding:24px; text-align:center; color:var(--muted);">未找到匹配的收件人</td></tr>`;
+  }
+
+  currentPageItems.forEach((item, displayIdx) => {
+    const idx = item._idx;
+    if (recipientPanelEditingIndex === idx) {
+      // 编辑模式
+      content += `
+        <tr style="border-bottom:1px solid var(--border); background:var(--surface2);">
+          <td style="padding:8px;">${idx + 1}</td>
+          <td style="padding:8px;"><input type="email" id="rcpt_edit_email_${idx}" value="${item.email}" style="width:100%; padding:4px 6px; border:1px solid var(--accent); border-radius:4px; font-size:12px; box-sizing:border-box;"></td>
+          <td style="padding:8px;"><input type="text" id="rcpt_edit_name_${idx}" value="${item.name || ''}" style="width:100%; padding:4px 6px; border:1px solid var(--accent); border-radius:4px; font-size:12px; box-sizing:border-box;"></td>
+          <td style="padding:8px; text-align:center;">
+            <button onclick="rcptSaveEdit(${idx})" style="background:none; border:none; color:var(--success); cursor:pointer; font-size:14px;" title="保存">✅</button>
+            <button onclick="rcptCancelEdit()" style="background:none; border:none; color:var(--muted); cursor:pointer; font-size:14px;" title="取消">❌</button>
+          </td>
+        </tr>`;
+    } else {
+      // 显示模式
+      const validFlag = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(item.email) ? '' : ' ⚠️';
+      content += `
+        <tr style="border-bottom:1px solid var(--border);" id="rcpt_row_${idx}">
+          <td style="padding:8px;">${idx + 1}</td>
+          <td style="padding:8px;">${item.email}${validFlag}</td>
+          <td style="padding:8px;">${item.name || '-'}</td>
+          <td style="padding:8px; text-align:center;">
+            <button onclick="rcptEditRow(${idx})" style="background:none; border:none; color:var(--accent); cursor:pointer; font-size:14px;" title="编辑">✏️</button>
+            <button onclick="rcptDeleteRow(${idx})" style="background:none; border:none; color:var(--danger); cursor:pointer; font-size:14px;" title="删除">🗑️</button>
+          </td>
+        </tr>`;
+    }
+  });
+
+  content += `
+          </tbody>
+        </table>
+      </div>
+
+      <!-- 分页 -->
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-top:12px;">
+        <div id="rcptValidateResult" style="font-size:12px; color:var(--muted);"></div>
+        <div style="display:flex; gap:6px;">
+          <button onclick="rcptChangePage(${recipientPanelPage - 1})" class="btn btn-ghost btn-sm" ${recipientPanelPage === 1 ? 'disabled' : ''}>← 上一页</button>
+          <button onclick="rcptChangePage(${recipientPanelPage + 1})" class="btn btn-ghost btn-sm" ${recipientPanelPage >= totalPages ? 'disabled' : ''}>下一页 →</button>
+        </div>
+      </div>
+    </div>
+  `;
+
+  // 创建弹窗
+  const dialog = document.createElement('div');
+  dialog.className = 'dialog';
+  dialog.style.cssText = `
+    position:fixed; top:0; left:0; width:100%; height:100%;
+    background:rgba(0,0,0,0.5); display:flex; align-items:center; justify-content:center;
+    z-index:9999;
+  `;
+  const dialogContent = document.createElement('div');
+  dialogContent.style.cssText = `
+    background:var(--surface); border:1px solid var(--border); border-radius:12px;
+    padding:24px; max-width:800px; max-height:85vh; overflow-y:auto;
+  `;
+  const dialogHeader = document.createElement('div');
+  dialogHeader.style.cssText = `
+    display:flex; justify-content:space-between; align-items:center; margin-bottom:20px;
+  `;
+  dialogHeader.innerHTML = `
+    <h2 style="margin:0; font-size:16px;">📋 待发送邮箱管理 (${recipients.length} 人)</h2>
+    <button onclick="this.closest('.dialog').remove()" style="background:none; border:none; font-size:20px; cursor:pointer;">×</button>
+  `;
+  const dialogBody = document.createElement('div');
+  dialogBody.innerHTML = content;
+
+  dialogContent.appendChild(dialogHeader);
+  dialogContent.appendChild(dialogBody);
+  dialog.appendChild(dialogContent);
+  document.body.appendChild(dialog);
+}
+
+// ── 收件人面板：增删改查 ──
+function rcptAddSingle() {
+  const emailEl = document.getElementById('rcptAddEmail');
+  const nameEl = document.getElementById('rcptAddName');
+  const email = emailEl.value.trim();
+  const name = nameEl.value.trim();
+  if (!email) { toast('请输入邮箱地址', 'warn'); return; }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { toast('邮箱格式无效', 'err'); return; }
+  if (recipients.find(r => r.email === email)) { toast('该邮箱已在列表中', 'warn'); return; }
+  recipients.push({ email, name: name || email });
+  updateRecipientUI(recipients.length, []);
+  emailEl.value = '';
+  nameEl.value = '';
+  // 跳到最后一页
+  const totalPages = Math.max(1, Math.ceil(getFilteredRecipients().length / recipientPanelPerPage));
+  recipientPanelPage = totalPages;
+  document.querySelector('.dialog').remove();
+  renderRecipientPanel();
+  toast('添加成功', 'ok');
+}
+
+function rcptEditRow(idx) {
+  recipientPanelEditingIndex = idx;
+  document.querySelector('.dialog').remove();
+  renderRecipientPanel();
+  const input = document.getElementById(`rcpt_edit_email_${idx}`);
+  if (input) input.focus();
+}
+
+function rcptCancelEdit() {
+  recipientPanelEditingIndex = -1;
+  document.querySelector('.dialog').remove();
+  renderRecipientPanel();
+}
+
+function rcptSaveEdit(idx) {
+  const newEmail = document.getElementById(`rcpt_edit_email_${idx}`).value.trim();
+  const newName = document.getElementById(`rcpt_edit_name_${idx}`).value.trim();
+  if (!newEmail) { toast('邮箱地址不能为空', 'err'); return; }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(newEmail)) { toast('邮箱格式无效', 'err'); return; }
+  const dup = recipients.findIndex((r, i) => i !== idx && r.email === newEmail);
+  if (dup !== -1) { toast('该邮箱已存在（第' + (dup + 1) + '条）', 'warn'); return; }
+  recipients[idx].email = newEmail;
+  recipients[idx].name = newName || newEmail;
+  recipientPanelEditingIndex = -1;
+  document.querySelector('.dialog').remove();
+  renderRecipientPanel();
+  toast('修改成功', 'ok');
+}
+
+function rcptDeleteRow(idx) {
+  if (!confirm(`确定删除 "${recipients[idx].name} (${recipients[idx].email})" 吗？`)) return;
+  recipients.splice(idx, 1);
+  updateRecipientUI(recipients.length, []);
+  const totalPages = Math.max(1, Math.ceil(getFilteredRecipients().length / recipientPanelPerPage));
+  if (recipientPanelPage > totalPages) recipientPanelPage = totalPages;
+  document.querySelector('.dialog').remove();
+  renderRecipientPanel();
+  toast('删除成功', 'ok');
+}
+
+function rcptChangePage(page) {
+  const totalPages = Math.max(1, Math.ceil(getFilteredRecipients().length / recipientPanelPerPage));
+  if (page < 1 || page > totalPages) return;
+  recipientPanelPage = page;
+  document.querySelector('.dialog').remove();
+  renderRecipientPanel();
+}
+
+function onRcptSearchBtn() {
+  const input = document.getElementById('rcptSearch');
+  recipientPanelSearch = input ? input.value.trim() : '';
+  recipientPanelPage = 1;
+  document.querySelector('.dialog').remove();
+  renderRecipientPanel();
+}
+
+// ── 收件人面板：校对与去重 ──
+function rcptValidateAll() {
+  const invalid = [];
+  const seen = {};
+  const duplicates = [];
+  recipients.forEach((r, i) => {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(r.email)) {
+      invalid.push({ idx: i, email: r.email, reason: '格式无效' });
+    }
+    if (seen[r.email] !== undefined) {
+      duplicates.push({ idx: i, email: r.email, firstIdx: seen[r.email] });
+    } else {
+      seen[r.email] = i;
+    }
+  });
+
+  const resultEl = document.getElementById('rcptValidateResult');
+  if (!resultEl) return;
+
+  let msg = '';
+  if (invalid.length === 0 && duplicates.length === 0) {
+    msg = `✅ 校对完成：${recipients.length} 个邮箱全部有效，无重复`;
+    resultEl.style.color = 'var(--success)';
+  } else {
+    if (invalid.length > 0) {
+      msg += `⚠️ ${invalid.length} 个无效邮箱：`;
+      msg += invalid.slice(0, 5).map(x => `第${x.idx + 1}行(${x.email})`).join('、');
+      if (invalid.length > 5) msg += ` 等`;
+    }
+    if (duplicates.length > 0) {
+      if (msg) msg += '；';
+      msg += `🔀 ${duplicates.length} 个重复邮箱`;
+    }
+    resultEl.style.color = 'var(--danger)';
+  }
+  resultEl.textContent = msg;
+  toast(msg, invalid.length > 0 || duplicates.length > 0 ? 'warn' : 'ok');
+}
+
+function rcptRemoveDuplicates() {
+  const seen = {};
+  const unique = [];
+  let removed = 0;
+  recipients.forEach(r => {
+    if (seen[r.email]) { removed++; }
+    else { seen[r.email] = true; unique.push(r); }
+  });
+  if (removed === 0) { toast('没有重复邮箱', 'ok'); return; }
+  recipients = unique;
+  updateRecipientUI(recipients.length, []);
+  document.querySelector('.dialog').remove();
+  renderRecipientPanel();
+  toast(`去重完成：删除了 ${removed} 个重复邮箱`, 'ok');
+}
+
+// 初始化时加载保存的配置
+window.onload = function() {
+  loadFormData();
+  loadConfig();
+};
 
 function buildPayload() {
   const html = quill.root.innerHTML;
@@ -1402,5 +2344,8 @@ document.getElementById('subject').addEventListener('input', saveFormData);
 document.getElementById('isHtml').addEventListener('change', saveFormData);
 quill.on('text-change', saveBody);
 </script>
+<!-- 外部模板文件：formal.js 是自用模板（.gitignore 排除），examples.js 是示例模板 -->
+<script src="{{ url_for('static', filename='templates/formal.js') }}"></script>
+<script src="{{ url_for('static', filename='templates/examples.js') }}"></script>
 </body>
 </html>

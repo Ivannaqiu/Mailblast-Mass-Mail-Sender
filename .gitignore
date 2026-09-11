@@ -34,3 +34,10 @@ pytest_cache/
 build/
 dist/
 *.egg-info/
+
+# 自用邮件模板（含个人信息，不推送到 GitHub）
+static/templates/formal.js
+
+# SQLite 数据库文件（含发送记录等运行时数据）
+mailblast.db
+*.db

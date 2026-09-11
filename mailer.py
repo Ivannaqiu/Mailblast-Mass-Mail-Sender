@@ -225,61 +225,74 @@ def start_sending(cfg: dict, recipients: list[tuple[str, str]]):
 
 def _send_loop(cfg: dict, recipients: list):
     global task
-    ctx = ssl.create_default_context()
-    # 禁用证书验证（解决证书过期问题）
-    ctx.check_hostname = False
-    ctx.verify_mode = ssl.CERT_NONE
+    BATCH_SIZE = cfg.get("batch_size", 10)  # 每n封重新连接一次
 
+    def make_connection():
+        ctx = ssl.create_default_context()
+        # 禁用证书验证（解决证书过期问题）
+        ctx.check_hostname = False
+        ctx.verify_mode = ssl.CERT_NONE
+        server = smtplib.SMTP(cfg["smtp_host"], cfg["smtp_port"], timeout=15)
+        server.ehlo()
+        server.starttls(context=ctx)
+        server.login(cfg["sender_email"], cfg["sender_password"])
+        return server
+
+    server = None
     try:
-        with smtplib.SMTP(cfg["smtp_host"], cfg["smtp_port"], timeout=15) as server:
-            server.ehlo()
-            server.starttls(context=ctx)
-            server.login(cfg["sender_email"], cfg["sender_password"])
-            server._send_message = server.send_message  # 备份（可选）
+        server = make_connection()
+        for i, (email, name) in enumerate(recipients):
+            if not task.running:
+                break
 
-            for email, name in recipients:
-                if not task.running:
-                    break
+            # 每 BATCH_SIZE 封重新连接
+            if i > 0 and i % BATCH_SIZE == 0:
+                try:
+                    server.quit()
+                except:
+                    pass
+                time.sleep(3)  # 重连前等待3秒
+                server = make_connection()
 
-                # 暂停检测
-                task.pause_event.wait()
-                if not task.running:
-                    break
+            # 暂停检测
+            task.pause_event.wait()
+            if not task.running:
+                break
 
-                with task.lock:
-                    task.current_email = email
+            with task.lock:
+                task.current_email = email
 
-                success, reason = send_one(
-                    server, cfg, email, name,
-                    max_retries=cfg.get("max_retries", 2)
+            success, reason = send_one(
+                server, cfg, email, name,
+                max_retries=cfg.get("max_retries", 2)
+            )
+
+            with task.lock:
+                if success:
+                    task.sent += 1
+                else:
+                    task.failed += 1
+
+            task.add_log(email, name,
+                         "success" if success else "failed",
+                         reason)
+            
+            # 记录到数据库
+            database.add_email_log(task.task_id, email, name,
+                                 "success" if success else "failed",
+                                 reason)
+
+            # 随机间隔（最后一封不等待）
+            if email != recipients[-1][0] and task.running:
+                delay = random.uniform(
+                    cfg.get("interval_min", 3),
+                    cfg.get("interval_max", 8)
                 )
-
-                with task.lock:
-                    if success:
-                        task.sent += 1
-                    else:
-                        task.failed += 1
-
-                task.add_log(email, name,
-                             "success" if success else "failed",
-                             reason)
-                
-                # 记录到数据库
-                database.add_email_log(task.task_id, email, name,
-                                     "success" if success else "failed",
-                                     reason)
-
-                # 随机间隔（最后一封不等待）
-                if email != recipients[-1][0] and task.running:
-                    delay = random.uniform(
-                        cfg.get("interval_min", 3),
-                        cfg.get("interval_max", 8)
-                    )
-                    # 分段睡眠，支持中途停止
-                    deadline = time.time() + delay
-                    while time.time() < deadline and task.running:
-                        task.pause_event.wait()
-                        time.sleep(min(0.5, deadline - time.time()))
+                # 分段睡眠，支持中途停止
+                deadline = time.time() + delay
+                while time.time() < deadline and task.running:
+                    task.pause_event.wait()
+                    time.sleep(min(0.5, deadline - time.time()))
 
     except smtplib.SMTPAuthenticationError:
         task.add_log("", "", "failed", "SMTP认证失败，请检查邮箱/授权码")
@@ -287,6 +300,11 @@ def _send_loop(cfg: dict, recipients: list):
         import traceback
         task.add_log("", "", "failed", f"连接错误: {traceback.format_exc()}")
     finally:
+        if server:
+            try:
+                server.quit()
+            except:
+                pass
         with task.lock:
             task.running      = False
             task.paused       = False

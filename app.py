@@ -261,6 +261,39 @@ def get_statistics():
     return _json_ok({"statistics": stats})
 
 
+# ─── 导出常用邮箱为 Excel ─────────────────────────────────────
+@app.route("/api/export/common-emails", methods=["POST"])
+def export_common_emails():
+    """接收邮箱列表，生成并返回 Excel 文件"""
+    d = request.json or {}
+    emails = d.get("emails", [])
+    if not emails:
+        return _json_err("邮箱列表为空")
+
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "常用邮箱列表"
+    ws.append(["邮箱地址", "称呼"])
+
+    for item in emails:
+        ws.append([item.get("email", ""), item.get("name", "")])
+
+    # 调整列宽
+    ws.column_dimensions['A'].width = 40
+    ws.column_dimensions['B'].width = 20
+
+    buf = io.BytesIO()
+    wb.save(buf)
+    buf.seek(0)
+
+    return send_file(
+        buf,
+        mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        as_attachment=True,
+        download_name="常用邮箱列表.xlsx"
+    )
+
+
 # ─── 入口 ─────────────────────────────────────────────────────
 if __name__ == "__main__":
     print("\n📬 邮件群发系统启动中...")
